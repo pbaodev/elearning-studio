@@ -6,13 +6,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ArrowRight, CheckCircle2, ChevronLeft, Info } from 'lucide-react'
 import '../index.css'
-import { IMG, FORMATS } from '../data'
+import { IMG, FORMATS, ROLES } from '../data'
 import { StoreProvider, queryClient } from '../store'
 import { Thumb, FormatGlyph } from '../ui'
 import { ThemeScope } from '../theme'
 import { OfflineCtx } from '../offline'
 import { ApiError } from '../api'
-import { Player } from '../pages/Preview'
+import { Player, READ_UNIT } from '../pages/Preview'
 import { OfflineQuiz } from './Quiz'
 import { connect } from './scorm'
 
@@ -20,9 +20,9 @@ const C = window.COURSE
 // ảnh có sẵn đã được đóng vào gói: dùng tệp trong gói thay cho đường dẫn ngoài
 for (const [k, src] of Object.entries(C.presets ?? {})) if (IMG[k]) IMG[k] = { ...IMG[k], src }
 
-/** Các phần cần học của một tài liệu (giống máy chủ) */
+/** Các phần cần học của một item; Quiz không có phần học, hoàn thành theo kết quả làm bài */
 function unitsOf(a) {
-  if (a.type === 'qr') return (a.lessons ?? []).filter((l) => l.kind === 'lesson').map((l) => l.id)
+  if (a.type === 'text') return [READ_UNIT]
   if (a.type === 'video') return (a.chapters ?? []).map((x) => `t${x.t}`)
   if (a.type === 'deck') return (a.slides ?? []).map((s) => s.id)
   if (a.type === 'scenario') return ['end']
@@ -38,14 +38,23 @@ const state = {
   quiz: saved.q ?? {},
 }
 const pct = (i) => { const u = unitsOf(C.items[i]); return u.length ? Math.round((100 * state.done[i].length) / u.length) : 100 }
-const itemDone = (i) => pct(i) >= 100 && (!C.items[i].offlineQuiz || state.quiz[i] >= C.items[i].offlineQuiz.passScore)
+/** Hoàn thành item: Kiểm tra nhanh (không tính điểm) chỉ cần làm; Quiz tính điểm cần đạt điểm; item khác học hết các phần */
+function itemDone(i) {
+  const quiz = C.items[i].offlineQuiz
+  if (!quiz) return pct(i) >= 100
+  if (!quiz.graded) return state.quiz[i] != null
+  return state.quiz[i] >= quiz.passScore
+}
+// chỉ item bắt buộc quyết định hoàn thành khóa
+const courseDone = () => C.items.every((a, i) => a.required === false || itemDone(i))
 
 function persist() {
   lms.save({ p: C.items.map((a, i) => state.done[i].map((u) => unitsOf(a).indexOf(u)).filter((j) => j >= 0)), q: state.quiz })
-  const all = C.items.every((_, i) => itemDone(i))
-  const scores = Object.values(state.quiz)
+  const all = courseDone()
+  // điểm báo về LMS: trung bình các Quiz tính điểm đã làm
+  const scores = Object.entries(state.quiz).filter(([i]) => C.items[i]?.offlineQuiz?.graded).map(([, x]) => x)
   const score = scores.length ? scores.reduce((n, x) => n + x, 0) / scores.length : null
-  const hasQuiz = C.items.some((a) => a.offlineQuiz)
+  const hasQuiz = C.items.some((a) => a.offlineQuiz?.graded)
   lms.report({ status: all ? (hasQuiz ? 'passed' : 'completed') : 'incomplete', score })
   window.dispatchEvent(new Event('lms-progress'))
 }
@@ -62,11 +71,25 @@ window.__LMS_OFFLINE__ = async (path, { method, body }) => {
   }
   throw new ApiError(0, 'offline', 'Tính năng này cần kết nối tới LMS gốc')
 }
-window.addEventListener('pagehide', () => lms.finish(C.items.every((_, i) => itemDone(i))))
+window.addEventListener('pagehide', () => lms.finish(courseDone()))
 
 function useTick() {
   const [, set] = useState(0)
   useEffect(() => { const h = () => set((x) => x + 1); window.addEventListener('lms-progress', h); return () => window.removeEventListener('lms-progress', h) }, [])
+}
+
+function ItemRow({ a, i, onOpen }) {
+  const ok = itemDone(i)
+  const kind = a.role && ROLES[a.role] && a.type === 'exam' ? ROLES[a.role].name : FORMATS[a.type].name
+  const status = ok ? 'Đã xong' : pct(i) && !a.offlineQuiz ? `Đã học ${pct(i)}%` : 'Chưa học'
+  return (
+    <button onClick={() => onOpen(i)} className="group flex w-full items-center gap-4 px-4 py-4 text-left hover:bg-neutral-50">
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[13px] font-semibold ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-600'}`}>{ok ? <CheckCircle2 size={16} /> : i + 1}</span>
+      <Thumb img={a.img} className="h-[72px] w-[128px] shrink-0 rounded-lg"><span className="absolute bottom-1.5 left-1.5 grid h-6 w-6 place-items-center rounded-md bg-white/95 shadow-sm"><FormatGlyph type={a.type} size={14} /></span></Thumb>
+      <div className="min-w-0 flex-1"><div className="text-[13px] font-medium text-neutral-500">{kind}{a.required === false ? ' · không bắt buộc' : ''}</div><div className="truncate text-[16px] font-semibold group-hover:underline">{a.title}</div>{a.summary && <div className="truncate text-[13px] text-neutral-500">{a.summary}</div>}</div>
+      <span className={`w-28 shrink-0 text-right text-[13px] ${ok ? 'text-emerald-700' : pct(i) ? 'text-sky-700' : 'text-neutral-500'}`}>{status}</span>
+    </button>
+  )
 }
 
 function Home({ onOpen }) {
@@ -82,15 +105,15 @@ function Home({ onOpen }) {
         <div className="flex flex-1 items-center gap-3"><div className="h-2 flex-1 rounded-full bg-neutral-200"><div className="h-2 rounded-full bg-brand" style={{ width: `${total}%` }} /></div><span className="text-[14px] font-semibold">{total}%</span></div>
         {next >= 0 && <button onClick={() => onOpen(next)} className="btn-dark h-10 shrink-0">{pct(next) > 0 ? 'Học tiếp' : 'Bắt đầu'}: {FORMATS[C.items[next].type].name}<ArrowRight size={16} /></button>}
       </div>
-      <div className="mt-6 divide-y divide-line rounded-2xl border border-line">
-        {C.items.map((a, i) => { const ok = itemDone(i); return (
-          <button key={a.id} onClick={() => onOpen(i)} className="group flex w-full items-center gap-4 px-4 py-4 text-left hover:bg-neutral-50">
-            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[13px] font-semibold ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-600'}`}>{ok ? <CheckCircle2 size={16} /> : i + 1}</span>
-            <Thumb img={a.img} className="h-[72px] w-[128px] shrink-0 rounded-lg"><span className="absolute bottom-1.5 left-1.5 grid h-6 w-6 place-items-center rounded-md bg-white/95 shadow-sm"><FormatGlyph type={a.type} size={14} /></span></Thumb>
-            <div className="min-w-0 flex-1"><div className="text-[13px] font-medium text-neutral-500">{FORMATS[a.type].name}</div><div className="truncate text-[16px] font-semibold group-hover:underline">{a.title}</div>{a.summary && <div className="truncate text-[13px] text-neutral-500">{a.summary}</div>}</div>
-            <span className={`w-28 shrink-0 text-right text-[13px] ${ok ? 'text-emerald-700' : pct(i) ? 'text-sky-700' : 'text-neutral-500'}`}>{ok ? 'Đã xong' : pct(i) ? `Đã học ${pct(i)}%` : 'Chưa học'}</span>
-          </button>) })}
-      </div>
+      {(C.lessons ?? [{ id: null, title: '' }]).map((l, li) => {
+        const rows = C.items.map((a, i) => [a, i]).filter(([a]) => l.id == null || a.lessonId === l.id)
+        return (
+          <section key={l.id ?? 'all'} className="mt-6">
+            {l.title && <h2 className="mb-2 font-lato text-[18px] font-bold">{l.kind === 'assessment' ? l.title : `Bài ${li + 1}: ${l.title}`}</h2>}
+            <div className="divide-y divide-line rounded-2xl border border-line">{rows.map(([a, i]) => <ItemRow key={a.id} a={a} i={i} onOpen={onOpen} />)}</div>
+          </section>
+        )
+      })}
       {C.skipped?.length > 0 && <div className="mt-4 flex gap-2 rounded-xl bg-neutral-50 px-4 py-3 text-[13px] text-neutral-600"><Info size={15} className="mt-0.5 shrink-0" /><div>{C.skipped.map((s) => <div key={s.title}><b>{s.title}</b>: {s.reason}.</div>)}</div></div>}
       {!lms.connected && <p className="mt-4 text-[12px] text-neutral-400">Đang mở ngoài LMS: tiến độ lưu tạm trên trình duyệt này.</p>}
     </div>

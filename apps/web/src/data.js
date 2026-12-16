@@ -1,33 +1,45 @@
 // Hằng số giao diện: dạng tài liệu, mức kỹ năng, ảnh minh họa.
 
 export const FORMATS = {
-  qr: {
-    name: 'Bài đọc', en: 'Reading', bg: '#e3f1fd', fg: '#1e88e5',
-    desc: 'Kiến thức của bài, có trích nguồn; slide, video, tình huống trong bài soạn từ đây', long: 'Bài đọc tương tác: khối nội dung, thẻ lật, kiểm tra nhanh', note: 'Mỗi bài học một bài đọc',
+  text: {
+    name: 'Bài đọc', en: 'Text', bg: '#e3f1fd', fg: '#1e88e5',
+    desc: 'Khối nội dung có trích nguồn: văn bản, bảng, thẻ lật, câu hỏi nhanh', long: 'Bài đọc tương tác: khối nội dung, thẻ lật, kiểm tra nhanh',
   },
   deck: {
     name: 'Slide', en: 'Slide', bg: '#fff1dc', fg: '#e8930c',
     desc: 'Slide gọn đẹp, dễ chia sẻ và cập nhật', long: 'Slide để trình bày hoặc gửi đi',
   },
   guide: {
-    name: 'Hướng dẫn từng bước', en: 'Guide', bg: '#e5f6e1', fg: '#4caf3d',
-    desc: 'Các bước để hoàn thành một việc', long: 'Hướng dẫn từng bước kèm ảnh chụp từ video', req: 'Cần video có lời thuyết minh. Tối đa 500 MB, 45 phút.',
+    name: 'Thực hành', en: 'Exercise', bg: '#e5f6e1', fg: '#4caf3d',
+    desc: 'Các bước người học tự làm để hoàn thành một việc', long: 'Bài thực hành từng bước, có thể kèm ảnh chụp từ video', req: 'Cần video có lời thuyết minh. Tối đa 500 MB, 45 phút.',
   },
   scenario: {
     name: 'Tình huống', en: 'Scenario', bg: '#ece9fd', fg: '#7765e3',
     desc: 'Luyện hội thoại với tình huống thật', long: 'Một đoạn chat mô phỏng có các lựa chọn trả lời',
   },
   video: {
-    name: 'Video tương tác', en: 'Interactive Video', bg: '#fde3e3', fg: '#e32b22',
+    name: 'Video', en: 'Video', bg: '#fde3e3', fg: '#e32b22',
     desc: 'Video có chương và điểm kiểm tra', long: 'Chương và điểm kiểm tra gắn vào video', req: 'Tải video lên, hoặc để AI tạo video từ slide và giọng đọc AI.',
   },
   exam: {
-    name: 'Đề kiểm tra', en: 'Assessment', bg: '#e0f5ee', fg: '#0f9f6e',
-    desc: 'Đề thi riêng, rút ngẫu nhiên từ ngân hàng câu', long: 'Ngân hàng câu theo mức, mỗi người một đề, có giờ, lượt và giám sát',
+    name: 'Quiz', en: 'Quiz', bg: '#e0f5ee', fg: '#0f9f6e',
+    desc: 'Câu hỏi rút ngẫu nhiên từ ngân hàng câu đã duyệt', long: 'Kiểm tra nhanh, kiểm tra cuối bài hoặc đánh giá cuối khóa',
   },
 }
-// thứ tự học trong một khóa
-export const TYPE_ORDER = ['qr', 'deck', 'scenario', 'video', 'guide', 'exam']
+// thứ tự hiện các dạng trong menu (thứ tự học do tác giả sắp trong từng bài)
+export const TYPE_ORDER = ['text', 'deck', 'video', 'scenario', 'guide', 'exam']
+
+/** Mục đích sư phạm của item (khác với dạng nội dung). types: dạng được dùng mục đích này; assessment: chỉ trong bài Đánh giá cuối khóa */
+export const ROLES = {
+  instruction: { name: 'Truyền đạt kiến thức', types: ['text', 'deck', 'video', 'scenario', 'guide'], desc: '' },
+  practice: { name: 'Thực hành', types: ['text', 'scenario', 'guide'], desc: '' },
+  reference: { name: 'Tham khảo', types: ['text', 'deck', 'video', 'guide'], desc: '' },
+  knowledge_check: { name: 'Kiểm tra nhanh', types: ['exam'], desc: 'Kiểm tra nhanh: không tính điểm, làm xong là hoàn thành.' },
+  lesson_quiz: { name: 'Kiểm tra cuối bài', types: ['exam'], desc: 'Kiểm tra cuối bài: tính điểm, cần đạt điểm để hoàn thành bài.' },
+  final_assessment: { name: 'Đánh giá cuối khóa', types: ['exam'], assessment: true, desc: 'Đánh giá cuối khóa: tính điểm, quyết định đạt khóa học.' },
+}
+/** Mục đích chọn được cho một dạng item trong một loại bài */
+export const rolesFor = (type, lessonKind) => Object.entries(ROLES).filter(([, r]) => r.types.includes(type) && !!r.assessment === (lessonKind === 'assessment')).map(([k]) => k)
 
 /** Dạng câu hỏi, theo thứ tự hiện trong menu */
 export const QTYPES = { mc: 'Một đáp án', mr: 'Nhiều đáp án', tf: 'Đúng / Sai', fill: 'Điền chỗ trống', order: 'Sắp thứ tự', match: 'Ghép cặp', cat: 'Phân loại kéo thả', essay: 'Tự luận', code: 'Bài code' }

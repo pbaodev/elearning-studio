@@ -59,24 +59,53 @@ Chặn ở API: `require_editor` (author, admin), `require_admin`; reviewer qua 
 
 **Luồng hiện tại (Phase 1): Course → Lesson → Learning Item**
 
+Không có Module, không có Master Content. Các item trong một bài là ngang hàng, tiếp nối hoặc bổ sung cho nhau; bài không bắt buộc có Bài đọc.
+
 | Bước | Ai làm | Kết quả |
 |---|---|---|
 | 1. Chi tiết | AI đề xuất, người soạn sửa | Đối tượng, mục tiêu, kỹ năng và mức |
-| 2. Dàn ý bài học | AI đề xuất, người soạn sửa | Tối đa 12 bài, mỗi bài tên, mục đích và các ý chính (`details.outline`) |
-| 3. Soạn khóa | AI | Mỗi mục dàn ý thành một Lesson (bảng `lessons`) với một Bài đọc (`qr`) AI viết từ tài liệu nguồn, có trích nguồn |
-| 4. Course Workspace | Người soạn | Cây bài học: thêm, đổi tên, đổi thứ tự, xóa bài; thêm Learning Item (Slide, Video, Tình huống, Bài đọc) vào từng bài; mở item bằng editor sẵn có |
-| 5. Phát hành | Người soạn | Xuất bản item sẵn sàng và ghim phiên bản của cả khóa (`course_releases`, v1, v2…) |
+| 2. Dàn ý bài học | AI đề xuất, người soạn sửa | Tối đa 12 bài; mỗi bài có tên, các ý chính và dạng item sẽ tạo (`formats`, 1–4 dạng, mặc định Bài đọc) |
+| 3. Soạn khóa | AI | Mỗi mục dàn ý thành một Lesson; mỗi dạng đã chọn thành một item, AI soạn từ tài liệu nguồn theo tên, mục đích và ý chính của item |
+| 4. Course Workspace | Người soạn | Cây bài học: thêm, đổi tên, đổi thứ tự, xóa bài; mục tiêu bài; thêm item (AI soạn hoặc tạo trống), Tạo Quiz cho bài; thiết lập item; bấm item mở thẳng trình soạn của dạng đó |
+| 5. Phát hành | Người soạn | Xuất bản item sẵn sàng, chụp cả cấu trúc khóa (`course_releases.snapshot`) và ghi thay đổi so với lần trước |
+
+**Schema nội dung theo dạng item** (`app/modules/courses/items.py`, máy chủ từ chối khóa lạ với lỗi `bad_content`):
+
+| type | Tên | content |
+|---|---|---|
+| `text` | Bài đọc | `{blocks}`: khối nội dung trực tiếp; khối `kc` là câu hỏi nhanh trong bài |
+| `deck` | Slide | `{slides}` |
+| `video` | Video | `{slides, chapters, transcript, checkpoints, duration, voice, ai}` |
+| `scenario` | Tình huống | `{scenes, character, learner, intro, experience, frame}` |
+| `guide` | Thực hành | `{steps, source}` |
+| `exam` | Quiz | `{quiz: {mode, pick, matrix, passScore, attempts, minutes, skill, level, proctor, questions}}` |
+
+`plan` và `render` do máy chủ quản lý, trình duyệt không ghi đè. `qr` (Tài liệu nhanh, có `lessons` lồng trong item) đã bỏ hẳn.
+
+**Metadata item** (cột của `artifacts`): `type` (dạng nội dung), `title`, `summary` (mục đích), `role` (mục đích sư phạm), vị trí (`lessonId` + `ord`), `required`, `durationMinutes` (để trống: ước lượng theo nội dung, trả về `estimatedMinutes` và `minutes`), `objectiveIds` (id mục tiêu của bài, `lessons.objectives = [{id, text}]`), `knowledgeRefs` (`[{sourceId, chunkId, section, version}]`, ghi khi AI soạn từ các đoạn nguồn đã dùng).
+
+| role | Tên | Dạng dùng được |
+|---|---|---|
+| `instruction` | Truyền đạt kiến thức | text, deck, video, scenario, guide |
+| `practice` | Thực hành | text, scenario, guide |
+| `reference` | Tham khảo | text, deck, video, guide |
+| `knowledge_check` | Kiểm tra nhanh (không tính điểm) | exam |
+| `lesson_quiz` | Kiểm tra cuối bài (tính điểm) | exam |
+| `final_assessment` | Đánh giá cuối khóa (tính điểm) | exam, chỉ trong bài Đánh giá cuối khóa |
+
+Question Bank là ngân hàng câu đã duyệt của từng Quiz; Kho đề gom mọi Quiz của công ty, kể cả đề đứng riêng (không thuộc bài nào, `role` rỗng). Chuyển Quiz vào / ra bài Đánh giá cuối khóa thì role tự đổi; chuyển item sang bài khác thì bỏ tham chiếu mục tiêu của bài cũ.
+
+**Course Release**: `snapshot = {lessons: [{id, kind, title, items: [{id, type, role, required, title, version}]}]}` (chỉ item đã xuất bản), `changes` là danh sách thay đổi so với lần trước: thêm / bỏ / đổi tên / đổi thứ tự bài; thêm / bỏ / chuyển bài / đổi thứ tự item; phiên bản nội dung mới; đổi tên, mục đích, bắt buộc. Không có thay đổi thì không tạo release mới. Gói SCORM của một release (`GET /kits/:id/releases/:v/scorm`) và lần gửi sang LMS (`lms_exports.snapshot`) dựng đúng cấu trúc đã ghim.
 
 Quyết định chi tiết:
-- Bỏ "Nội dung" (master) và bước chốt. Migration `0005_lessons` xóa các bản master cũ; dữ liệu mẫu tạo lại theo cấu trúc mới.
-- Item khác trong bài (slide, video, tình huống) soạn từ Bài đọc của chính bài đó (`knowledge.lesson_hits`), không có Bài đọc thì tìm trong tài liệu nguồn. Đề kiểm tra dùng Bài đọc của cả khóa (`course_hits`).
-- Đề kiểm tra nằm trong bài "Đánh giá cuối khóa" (`kind = assessment`), luôn đứng cuối.
-- Thời lượng tính từ nội dung, không lưu (`duration.estimate_minutes`): Bài đọc 200 từ/phút, slide theo ghi chú người trình bày 140 từ/phút, video theo độ dài, đề theo số câu, tình huống 1,5 phút/cảnh.
-- Gói SCORM đi theo thứ tự bài và item. Cảnh báo "tài liệu nguồn có bản mới" chỉ rõ "Bài n · dạng · mục".
-- Tên lưu trữ giữ nguyên, chỉ đổi tên hiển thị: `qr` = Bài đọc, `deck` = Slide, `exam` = Đề kiểm tra.
-- Đề trong Kho đề tạo thẳng từ tài liệu nằm trong một khóa ẩn (`details.bank`) để dùng chung luồng soạn, review, xuất QTI; khóa ẩn không hiện trong danh sách khóa học, xóa đề thì xóa luôn khóa ẩn.
-- Bỏ "Hình thức triển khai" ở bước Chi tiết: bản Studio không vận hành việc học nên trường này không ảnh hưởng gì.
-- Tài liệu nhanh bỏ giới hạn cứng 3 bài (chỉ nhắc nên gọn); nội dung tối đa 8 bài khi AI lập dàn ý.
+- Migration `0006_item_schema`: Bài đọc `qr` → `text` (gộp các phần lồng thành một danh sách khối, mỗi phần sau mở bằng khối tiêu đề; áp dụng cả các phiên bản đã xuất bản), bài kiểm tra lồng trong Bài đọc tách thành Quiz `lesson_quiz` đứng ngay sau, góp ý `lesson:<id>` → `block:<id>`, mục tiêu bài chuỗi → `{id, text}`, role mặc định theo dạng và bài. Release cũ (chỉ có trên dữ liệu thử) bị xóa vì không có cấu trúc. Không hạ cấp được.
+- Soạn item: tìm đoạn nguồn theo tên + mục đích + ý chính của item (`jobs._hits`); prompt liệt kê các item cùng bài để AI bổ sung chứ không lặp lại. Không có tài liệu nguồn thì dùng nội dung đã soạn của bài (`knowledge.lesson_knowledge`) làm dự phòng. Quiz đánh giá cuối khóa dùng nội dung cả khóa, Quiz trong bài dùng nội dung của bài, đề đứng riêng dùng tài liệu nguồn.
+- Thời lượng (`duration.estimate_minutes`): Bài đọc 200 từ/phút + 1 phút mỗi câu hỏi nhanh, slide theo ghi chú người trình bày 140 từ/phút, video theo độ dài, Quiz theo số câu, tình huống 1,5 phút/cảnh. Người soạn đặt `durationMinutes` thì dùng số đó.
+- SCORM: item nhóm theo bài (`COURSE.lessons`); Quiz luyện tập vào gói như một item (`offlineQuiz.graded` theo role), Quiz thi chính thức xuất riêng QTI. Hoàn thành item: Kiểm tra nhanh chỉ cần làm, Quiz tính điểm cần đạt điểm, item khác học hết các phần; hoàn thành khóa chỉ xét item bắt buộc; điểm báo về LMS là trung bình các Quiz tính điểm.
+- Tên lưu trữ giữ nguyên cho deck, video, scenario, guide, exam; chỉ đổi tên hiển thị (`guide` = Thực hành, `exam` = Quiz).
+- Đề trong Kho đề tạo thẳng từ tài liệu nằm trong một khóa ẩn (`details.bank`) để dùng chung luồng soạn, review, xuất QTI.
+
+Kết quả rà soát Phase 1, vấn đề còn tồn tại và tiêu chí nghiệm thu: [PHASE1-REVIEW.md](PHASE1-REVIEW.md).
 
 ## 6. Đề kiểm tra: ma trận đề
 
@@ -94,11 +123,12 @@ Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn d�
 
 ## 7. Kiểm thử
 
-- `npm test`: 69 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
-  - `test_kits.py`: luồng nội dung, chặn khi chưa chốt, chốt lại và soạn lại, vị trí cảnh báo khi chốt, AI thêm bài học.
+- `npm test`: 102 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
+  - `test_kits.py`: dàn ý → item ngang hàng theo dạng đã chọn, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
+  - `test_lessons.py`, `test_item_migration.py`: bài học, mục tiêu, metadata và role item, Quiz theo bài, release chụp cấu trúc và phát hiện đổi thứ tự / chuyển bài, migration Bài đọc cũ.
   - `test_bank.py`: Kho đề, ma trận đề và gói QTI theo ô, từ chối ma trận trùng ô / quá lớn, đề từ khóa / từ tài liệu, dạng Đúng/Sai.
   - `test_reviews.py`, `test_users.py`: phạm vi xem của reviewer, mời, góp ý, kết luận, vòng mới; chỉ admin quản trị, hết phiên khi đổi vai / khóa.
-  - `test_export.py`: gói SCORM (có test Nội dung không vào gói), đề QTI.
+  - `test_export.py`: gói SCORM nhóm theo bài, Lesson Quiz tính điểm, gói SCORM của một release, đề QTI.
   - `test_notifications.py`: thông báo khi mời, mời lại, kết luận, góp ý; gộp góp ý liên tiếp tới khi đọc; email qua job nền; không gửi khi lời mời đã bị bỏ; nhắc hạn một lần mỗi vòng; chỉ xem và đánh dấu thông báo của mình.
   - `test_lms_export.py`: gửi đúng phiên bản đã ghim kể cả khi xuất bản v2 sau đó, header và token, LMS từ chối (4xx, không thử lại), LMS lỗi (5xx, thử lại rồi báo lỗi), gửi lại, chưa cấu hình, phân quyền.
 - Kiểm tra trên trình duyệt (Chrome không giao diện, hồ sơ tạm, DB riêng, API Python + worker): ba vai, luồng mời → góp ý → kết luận → gửi lại; luồng chi tiết → dàn ý → nội dung → chốt → định dạng; tạo đề theo ma trận; chuông thông báo và email trong Mailpit; gửi khóa sang LMS demo → "LMS đã nhận" → LMS demo **Xem và nhập**.

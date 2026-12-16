@@ -10,7 +10,8 @@ import { KitExportModal, ExamCreateModal } from './KitShare'
 import NotificationBell from '../Notifications'
 import { ReviewBadge } from './Review'
 import { KitThemeModal } from './KitTheme'
-import { LessonTree } from './LessonTree'
+import { LessonTree, ItemSettings } from './LessonTree'
+import { Releases } from './Releases'
 import { Editable, EditableList } from '../edit'
 import { saveLabel } from '../hooks'
 import { get, post, patch, del } from '../api'
@@ -36,7 +37,8 @@ export default function KitPage() {
   const [src, setSrc] = useState(false)
   const [exporting, setExporting] = useState(false)
   const review = useQuery({ queryKey: ['kits'], queryFn: () => get('/kits') }).data?.find((k) => k.id === id)?.review
-  const [exam, setExam] = useState(false)
+  const [exam, setExam] = useState(null)
+  const [settings, setSettings] = useState(null)
   const [theme, setTheme] = useState(false)
   if (!kit) return <div className="grid h-full place-items-center"><Spinner /></div>
   // đề trong Kho đề tạo từ tài liệu: không phải khóa học, về Kho đề
@@ -68,17 +70,23 @@ export default function KitPage() {
       if (!(await confirmBox(`Xóa "${a.title}"? Thao tác này không hoàn tác được.`, { ok: 'Xóa', danger: true }))) return
       run(() => del(`/artifacts/${a.id}`), 'Đã xóa hoạt động'); qc.invalidateQueries({ queryKey: ['kits'] })
     },
-    createExam: () => setExam(true),
+    createExam: (l) => setExam({ lesson: l }),
+    settings: (a, l) => setSettings({ item: a, lesson: l }),
+    setObjectives: (l, objectives) => run(() => patch(`/lessons/${l.id}`, { objectives })),
   }
   const addItem = async (item) => {
     const l = addTo; setAddTo(null)
-    run(() => post(`/lessons/${l.id}/items`, { type: item.type, title: item.title, summary: item.summary ?? '', ai: true }), 'AI đang soạn hoạt động mới')
+    run(() => post(`/lessons/${l.id}/items`, { type: item.type, title: item.title, summary: item.summary ?? '', ai: item.ai }), item.ai ? 'AI đang soạn hoạt động mới' : 'Đã thêm item trống')
+  }
+  const saveSettings = (values) => {
+    const a = settings.item; setSettings(null)
+    run(() => patch(`/artifacts/${a.id}`, values), 'Đã lưu thiết lập item')
   }
   const release = async () => {
     if (!(await confirmBox('Phát hành khóa: xuất bản mọi hoạt động đã sẵn sàng và ghim phiên bản của cả khóa. Tiếp tục?', { ok: 'Phát hành' }))) return
     try {
       const r = await post(`/kits/${id}/releases`, { note: '' })
-      await live.refetch(); reload()
+      await live.refetch(); reload(); qc.invalidateQueries({ queryKey: ['releases', id] })
       say(r.created ? `Đã phát hành khóa phiên bản ${r.release.version}` : `Không có thay đổi so với phiên bản ${r.release.version}`)
     } catch (e) { say(e.message) }
   }
@@ -130,19 +138,21 @@ export default function KitPage() {
           <button className="btn-dark btn-sm h-9" onClick={release}><Rocket size={15} />Phát hành khóa</button>
         </div>
         <LessonTree lessons={lessons} actions={actions} />
+        <Releases kitId={id} />
       </div>
 
       <PublishModal open={!!share} art={share} onClose={() => setShare(null)} onChanged={() => { live.refetch(); reload(); qc.invalidateQueries({ queryKey: ['kits'] }) }} />
       <KitThemeModal open={theme} kit={kit} onClose={() => setTheme(false)} onSave={(v) => { up((k) => { k.theme = v.theme; k.img = v.img }); say('Đã lưu giao diện khóa') }} />
       <KitExportModal open={exporting} kit={kit} onClose={() => setExporting(false)} onChanged={() => { live.refetch(); reload() }} />
-      <ExamCreateModal open={exam} kit={kit} onClose={() => setExam(false)} onCreated={() => live.refetch()} />
+      <ExamCreateModal open={!!exam} kit={kit} lesson={exam?.lesson ?? null} onClose={() => setExam(null)} onCreated={() => live.refetch()} />
+      {settings && <ItemSettings item={settings.item} lesson={settings.lesson} onClose={() => setSettings(null)} onSave={saveSettings} />}
       <AddArtifact kitId={id} open={!!addTo} initial="deck" onClose={() => setAddTo(null)} onAdd={addItem} />
       <Modal open={src} onClose={() => setSrc(false)} title="Phần bị ảnh hưởng khi tài liệu nguồn đổi" w={680} footer={<button className="btn-dark h-10" onClick={() => setSrc(false)}>Đóng</button>}>
         {ch.map((c) => (
           <div key={c.sourceId} className="mb-4">
             <div className="text-[14px] font-semibold text-neutral-600">{c.sourceName}: v{c.from} → v{c.to}</div>
             {c.parts.map((p, i) => (
-              <button key={i} onClick={() => nav(`/edit/${p.artifactId}${p.lessonId ? `?lesson=${p.lessonId}` : ''}`)} className="flex w-full items-start gap-3 border-b border-line py-3 text-left last:border-0 hover:bg-neutral-50">
+              <button key={i} onClick={() => nav(`/edit/${p.artifactId}${p.blockId ? `?b=${p.blockId}` : ''}`)} className="flex w-full items-start gap-3 border-b border-line py-3 text-left last:border-0 hover:bg-neutral-50">
                 <ArrowRight size={16} className="mt-1 shrink-0 text-amber-600" />
                 <div className="flex-1"><div className="text-[15px] font-semibold">{p.where}</div><div className="text-[14px] text-neutral-600">{p.what}</div></div>
                 {p.t != null && <span className="text-[13px] text-neutral-500">{mmss(p.t)}</span>}

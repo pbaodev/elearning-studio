@@ -1,15 +1,16 @@
-"""Job nền soạn khóa: chi tiết (kit.draft), dàn ý các bài (kit.outline), soạn một Learning Item (artifact.generate)."""
+"""Job nền soạn khóa: chi tiết (kit.draft), dàn ý các bài (kit.outline), soạn một Learning Item (artifact.generate).
+Mỗi item soạn từ tài liệu nguồn theo mục đích riêng của nó; AI biết các item khác trong bài để nối tiếp, không lặp lại."""
 from sqlalchemy import select
 
 from app.modules.courses import drafts
-from app.modules.courses.content import deck_content, qr_content, scenario_content, video_content
-from app.modules.courses.knowledge import lesson_hits
+from app.modules.courses.content import deck_content, scenario_content, text_content, video_content
+from app.modules.courses.items import DECK, TEXT, TYPE_NAMES
+from app.modules.courses.knowledge import knowledge_refs, lesson_knowledge
 from app.modules.courses.service import brief_of, gather, get_kit, patch_kit, set_artifact
 from app.shared import tables as t
 from app.shared.db import independent, many, one
 from app.shared.jobs import MAX_ATTEMPTS, JobCtx, define_job
 
-READING_LESSONS = 1  # mỗi Bài đọc ứng với một bài học
 MAX_LEVEL = 3
 
 
@@ -43,47 +44,39 @@ def draft_outline(ctx: JobCtx) -> dict:
     brief = brief_of(k)
     ctx.report(20, "Lập dàn ý các bài học")
     hits = gather(k["orgId"], k["sourceIds"], [brief.goal, *brief.goals[:3]], 5, 12)
-    outline = drafts.draft_outline(k["orgId"], "course", brief, {"title": k["title"], "summary": k["goal"]}, hits)
+    outline = drafts.draft_outline(k["orgId"], brief, hits)
     patch_kit(k["id"], {"stage": "outline"}, {"outline": outline, "job": None})
     return {"kitId": k["id"]}
 
 
-def _sections(outline: dict) -> list[dict]:
-    return outline.get("sections") or []
+def _context(a: dict, p: dict) -> dict:
+    """Item cần soạn: tên, mục đích, ý chính (từ dàn ý), bài chứa nó và các item khác trong bài"""
+    lesson = one(select(t.lessons.c.title).where(t.lessons.c.id == a["lessonId"])) if a["lessonId"] else None
+    others = many(select(t.artifacts.c.type, t.artifacts.c.title, t.artifacts.c.summary).where(
+        t.artifacts.c.lessonId == a["lessonId"], t.artifacts.c.id != a["id"]).order_by(t.artifacts.c.ord)) if a["lessonId"] else []
+    return {"title": a["title"], "summary": a["summary"], "lesson": lesson["title"] if lesson else None, "points": p.get("points") or [],
+            "siblings": [f"{TYPE_NAMES.get(x['type'], x['type'])} \"{x['title']}\"" + (f": {x['summary']}" if x["summary"] else "") for x in others]}
 
 
-def _reading_content(k: dict, brief: drafts.KitBrief, a: dict, p: dict, ctx: JobCtx) -> dict:
-    """Bài đọc: soạn thẳng từ tài liệu nguồn theo ý chính của bài"""
-    ctx.report(10, "Tìm đoạn nguồn liên quan")
-    secs = _sections(p.get("outline") or {}) or [{"t": a["title"], "items": [p["summary"]] if p.get("summary") else []}]
-    queries = [f"{s['t']}. {'. '.join(s['items'])}" for s in secs]
+def _hits(k: dict, a: dict, item: dict) -> list:
+    """Căn cứ: tài liệu nguồn tìm theo mục đích và ý chính của item; khóa không có nguồn thì dùng kiến thức các item khác trong bài"""
+    queries = [f"{item['title']}. {item['summary']}", *item["points"]]
     hits = gather(k["orgId"], k["sourceIds"], queries, 6, 16)
-    ctx.report(30, "Viết bài đọc")
-    r = drafts.draft_qr(k["orgId"], brief, p, {"sections": secs[:READING_LESSONS]}, hits, "reading")
-    return qr_content(r, k, hits, bool(k["sourceIds"]), max_lessons=READING_LESSONS, quiz=False)
+    return hits or (lesson_knowledge(a["lessonId"]) if a["lessonId"] else [])
 
 
-def _item_hits(k: dict, a: dict, p: dict) -> list:
-    """Căn cứ của item: Bài đọc trong cùng bài; bài chưa có Bài đọc thì tìm trong tài liệu nguồn"""
-    hits = lesson_hits(a["lessonId"]) if a["lessonId"] else []
-    return hits or gather(k["orgId"], k["sourceIds"], [f"{a['title']}. {p.get('summary') or ''}"], 6, 12)
-
-
-def _format_content(k: dict, brief: drafts.KitBrief, a: dict, p: dict, ctx: JobCtx) -> dict:
-    """Slide, video, tình huống: soạn từ Bài đọc của bài"""
-    ctx.report(10, "Đọc bài đọc của bài học")
-    hits = _item_hits(k, a, p)
-    o = p.get("outline") or {}
+def _content(k: dict, brief: drafts.KitBrief, a: dict, item: dict, hits: list, ctx: JobCtx) -> dict:
+    if a["type"] == TEXT:
+        ctx.report(30, "Viết bài đọc")
+        return text_content(drafts.draft_text(k["orgId"], brief, item, hits), hits, bool(k["sourceIds"]))
     heads = list(dict.fromkeys(h.section for h in hits))[:6]
-    if p["type"] in ("deck", "video"):
-        titles = (o.get("slides") if p["type"] == "deck" else o.get("chapters")) or [a["title"], *heads]
-        ctx.report(30, "Viết slide và ghi chú" if p["type"] == "deck" else "Viết kịch bản video")
-        r = drafts.draft_deck(k["orgId"], brief, p, titles, hits, p["type"] == "video")
-        return deck_content(r, hits) if p["type"] == "deck" else video_content(r, hits)
-    so = {"character": o.get("character") or "Chị Lan · Trưởng nhóm", "learner": o.get("learner") or brief.audience,
-          "situation": o.get("situation") or p.get("summary") or a["title"], "goals": o.get("goals") or heads[:3] or [a["title"]]}
+    if a["type"] in (DECK, "video"):
+        ctx.report(30, "Viết slide và ghi chú" if a["type"] == DECK else "Viết kịch bản video")
+        r = drafts.draft_deck(k["orgId"], brief, item, [a["title"], *(item["points"] or heads)], hits, a["type"] != DECK)
+        return deck_content(r, hits) if a["type"] == DECK else video_content(r, hits)
+    so = {"character": "Chị Lan · Trưởng nhóm", "learner": brief.audience, "situation": a["summary"] or a["title"], "goals": item["points"][:3] or heads[:3] or [a["title"]]}
     ctx.report(30, "Viết lời thoại và lựa chọn")
-    return scenario_content(drafts.draft_scenario(k["orgId"], brief, p, so, hits))
+    return scenario_content(drafts.draft_scenario(k["orgId"], brief, item, so, hits))
 
 
 def mark_failed_if_final(ctx: JobCtx, artifact_id: str) -> None:
@@ -101,9 +94,11 @@ def generate_artifact(ctx: JobCtx) -> dict | None:
     k = get_kit(a["orgId"], a["kitId"])
     p = (a["content"] or {}).get("plan") or {}
     try:
-        build = _reading_content if p["type"] == "qr" else _format_content
-        content = build(k, brief_of(k), a, p, ctx)
-        set_artifact(a["id"], content={**content, "plan": p}, status="published" if a["publishedVersion"] else "draft")
+        ctx.report(10, "Tìm đoạn nguồn liên quan")
+        item = _context(a, p)
+        hits = _hits(k, a, item)
+        content = _content(k, brief_of(k), a, item, hits, ctx)
+        set_artifact(a["id"], content={**content, "plan": p}, knowledgeRefs=knowledge_refs(hits), status="published" if a["publishedVersion"] else "draft")
         return {"artifactId": a["id"]}
     except Exception:
         mark_failed_if_final(ctx, a["id"])

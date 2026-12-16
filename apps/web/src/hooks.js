@@ -70,8 +70,9 @@ export function useDoc(key, url, toBody) {
 
 export const saveLabel = (s) => s.state === 'saving' ? 'Đang lưu…' : s.state === 'error' ? (s.retry ? 'Chưa lưu được, đang thử lại…' : `Không lưu được: ${s.error}`) : s.state === 'saved' ? `Đã lưu lúc ${s.at.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'Tự động lưu'
 
-/** Trường nội dung của tài liệu (bỏ phần thông tin chung) để gửi khi lưu */
-const META = ['id', 'kitId', 'type', 'title', 'summary', 'status', 'img', 'publishedVersion', 'updated', 'updatedAt', 'shareSlug']
+/** Thông tin chung của item do server trả về (không phải nội dung); máy chủ từ chối nội dung có khóa lạ, nên phải bỏ đủ các khóa này khi lưu */
+const META = ['id', 'kitId', 'type', 'title', 'summary', 'status', 'img', 'publishedVersion', 'updated', 'updatedAt', 'shareSlug', 'lessonId', 'ord', 'role', 'required',
+  'objectiveIds', 'knowledgeRefs', 'durationMinutes', 'estimatedMinutes', 'minutes', 'draft', 'plan', 'render']
 export const artifactBody = (a) => ({ title: a.title, summary: a.summary, img: a.img, content: Object.fromEntries(Object.entries(a).filter(([k]) => !META.includes(k))) })
 
 /** Màn hình rộng từ 768px (trình soạn cần màn này; thanh bên mở đầy đủ) */

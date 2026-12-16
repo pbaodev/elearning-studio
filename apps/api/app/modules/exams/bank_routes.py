@@ -1,4 +1,5 @@
-"""Kho đề: mọi đề kiểm tra của công ty ở một chỗ. Tạo đề từ một khóa học (ra đề từ nội dung đã chốt của khóa)
+"""Kho đề (Question Bank): mọi Quiz của công ty ở một chỗ, mỗi Quiz có ngân hàng câu đã duyệt của nó.
+Tạo Quiz trong một khóa học (đặt ở một bài: Kiểm tra nhanh / Kiểm tra cuối bài; hoặc ở bài Đánh giá cuối khóa),
 hoặc thẳng từ tài liệu nguồn (đề đứng riêng, nằm trong một khóa ẩn chỉ chứa đề đó để dùng chung luồng soạn, review, xuất)."""
 from typing import Annotated, Literal
 
@@ -6,7 +7,8 @@ from fastapi import Body, Depends
 from pydantic import Field, StringConstraints
 from sqlalchemy import select
 
-from app.modules.courses.lessons import assessment_lesson
+from app.modules.courses.lessons import exam_placement
+from app.modules.courses.schemas import ItemRole
 from app.modules.courses.service import artifact_meta, create_artifact, get_kit, is_bank
 from app.modules.exams.spec import ExamSpec, check_matrix, exam_plan
 from app.shared import tables as t
@@ -26,6 +28,9 @@ _a, _k, _s = t.artifacts.c, t.kits.c, t.sources.c
 class FromKit(ExamSpec):
     from_: Literal["kit"] = Field(alias="from")
     kitId: Id
+    # bài chứa Quiz; trống: bài Đánh giá cuối khóa
+    lessonId: Id | None = None
+    role: ItemRole | None = None
 
 
 class FromSources(ExamSpec):
@@ -66,8 +71,8 @@ def create(u: Editor, body: NewExam = Body(...)) -> dict:
         kit = one(t.kits.insert().values(orgId=u.org_id, title=body.title, goal=body.focus or body.title, sourceIds=ids, createdBy=u.id, stage="ready", img="desk",
                                          details={"bank": True}).returning(t.kits))
     spec = ExamSpec.model_validate(body.model_dump(include=set(ExamSpec.model_fields)))
-    lesson = None if is_bank(kit) else assessment_lesson(kit)
-    a = create_artifact(kit, exam_plan(kit, spec), lesson_id=lesson["id"] if lesson else None)
+    lesson, role = exam_placement(u.org_id, kit, body.lessonId, body.role) if isinstance(body, FromKit) else (None, None)
+    a = create_artifact(kit, exam_plan(kit, spec), lesson_id=lesson["id"] if lesson else None, role=role)
     job = enqueue(u.org_id, "exam.generate", {"artifactId": a["id"]}, u.id)
     audit(u, "exam.create", a["id"], {"from": body.from_, "matrix": [c.model_dump() for c in body.matrix] if body.matrix else None, "levels": body.levels})
     return {"id": a["id"], "kitId": kit["id"], "jobId": job["id"]}

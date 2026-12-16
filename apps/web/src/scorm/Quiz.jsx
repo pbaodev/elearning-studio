@@ -1,4 +1,5 @@
-// Bài luyện tập trong gói SCORM: chấm ngay trên trình duyệt (chỉ có ở bài luyện tập, không có đề thi chính thức).
+// Quiz trong gói SCORM: chấm ngay trên trình duyệt (chỉ Quiz luyện tập; đề thi chính thức xuất riêng dạng QTI).
+// graded: Kiểm tra cuối bài / Đánh giá cuối khóa cần đạt điểm; Kiểm tra nhanh chỉ cần làm.
 import { useMemo, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { MatchBoard, OrderBoard, CatBoard } from '../arrange'
@@ -43,7 +44,7 @@ export function OfflineQuiz({ art, onDone, onBack }) {
       {result ? (
         <div className="mt-4 rounded-2xl border border-line p-6">
           <div className={`font-lato text-[44px] font-bold ${result.passed ? 'text-emerald-700' : 'text-red-600'}`}>{Math.round(result.score)}%</div>
-          <div className="text-[15px] text-neutral-600">{result.passed ? 'Bạn đã đạt bài luyện tập.' : `Chưa đạt (cần ${quiz.passScore}%). Xem lại bài học rồi làm lại.`}</div>
+          <div className="text-[15px] text-neutral-600">{!quiz.graded ? 'Đã xong phần kiểm tra nhanh (không tính điểm). Xem lại đáp án ở trên nếu cần.' : result.passed ? 'Bạn đã đạt bài kiểm tra.' : `Chưa đạt (cần ${quiz.passScore}%). Xem lại bài học rồi làm lại.`}</div>
           <div className="mt-4 space-y-1.5">{qs.map((q, i) => <div key={q.id} className="flex items-center gap-2 text-[14px]">{result.per[q.id] >= 1 ? <Check size={16} className="text-emerald-600" /> : <X size={16} className="text-red-500" />}<span className="text-neutral-500">Câu {i + 1}</span><span className="truncate">{q.q}</span></div>)}</div>
           <div className="mt-6 flex gap-3"><button onClick={onBack} className="rounded-full border-2 border-ink px-8 py-2.5 font-lato font-bold">Về khóa học</button>{!result.passed && <button onClick={() => { setAns({}); setResult(null) }} className="rounded-full bg-brand px-8 py-2.5 font-lato font-bold text-white">Làm lại</button>}</div>
         </div>

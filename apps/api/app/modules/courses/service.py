@@ -7,13 +7,14 @@ from sqlalchemy import func, select, update
 from app.adapters.ai import embed
 from app.modules.courses.drafts import KitBrief
 from app.modules.courses.duration import estimate_minutes
+from app.modules.courses.items import check_placement, default_role
 from app.modules.sources.service import Hit, search_by_vector
 from app.shared import tables as t
 from app.shared.db import db, many, one, scalar
 from app.shared.errors import must
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
-IMG_OF = {"qr": "office", "deck": "desk", "scenario": "person", "video": "video", "guide": "screen", "exam": "desk"}
+IMG_OF = {"text": "office", "deck": "desk", "scenario": "person", "video": "video", "guide": "screen", "exam": "desk"}
 _k, _a, _s, _l = t.kits.c, t.artifacts.c, t.sources.c, t.lessons.c
 
 
@@ -42,11 +43,19 @@ def theme_of(k: dict) -> dict | None:
     return (k.get("details") or {}).get("theme")
 
 
+# khóa metadata của item trong DTO; trình soạn tách phần còn lại làm nội dung
+ITEM_META = ("id", "kitId", "lessonId", "ord", "type", "title", "summary", "status", "img", "publishedVersion", "role", "required", "objectiveIds",
+             "knowledgeRefs", "durationMinutes", "estimatedMinutes", "minutes", "updated", "updatedAt")
+
+
 def artifact_meta(a: dict) -> dict:
-    """Bản tóm tắt Learning Item cho danh sách (không gồm nội dung); minutes: thời lượng ước lượng từ nội dung"""
+    """Metadata Learning Item (không gồm nội dung). summary là mục đích của item, role là mục đích sư phạm, vị trí là lessonId + ord.
+    minutes: thời lượng người soạn đặt, không có thì ước lượng từ nội dung"""
+    estimated = estimate_minutes(a["type"], a["content"])
     return {"id": a["id"], "kitId": a["kitId"], "lessonId": a["lessonId"], "ord": a["ord"], "type": a["type"], "title": a["title"], "summary": a["summary"],
-            "status": a["status"], "img": a["img"], "publishedVersion": a["publishedVersion"], "minutes": estimate_minutes(a["type"], a["content"]),
-            "updated": fmt(a["updatedAt"]), "updatedAt": a["updatedAt"]}
+            "status": a["status"], "img": a["img"], "publishedVersion": a["publishedVersion"], "role": a["role"], "required": a["required"],
+            "objectiveIds": a["objectiveIds"], "knowledgeRefs": a["knowledgeRefs"], "durationMinutes": a["durationMinutes"],
+            "estimatedMinutes": estimated, "minutes": a["durationMinutes"] or estimated, "updated": fmt(a["updatedAt"]), "updatedAt": a["updatedAt"]}
 
 
 def artifact_dto(a: dict) -> dict:
@@ -150,12 +159,19 @@ def gather(org_id: str, source_ids: list[str], queries: list[str], per_query: in
     return list(seen.values())[:max_hits]
 
 
-def create_artifact(k: dict, plan: dict, status: str = "generating", content: dict | None = None, lesson_id: str | None = None) -> dict:
-    """Item mới nằm cuối bài (lesson_id); trống: đề trong Kho đề tạo thẳng từ tài liệu"""
+def create_artifact(k: dict, plan: dict, status: str = "generating", content: dict | None = None, lesson_id: str | None = None,
+                    role: str | None = None, required: bool = True) -> dict:
+    """Item mới nằm cuối bài (lesson_id); trống: đề trong Kho đề tạo thẳng từ tài liệu. role trống: mặc định theo loại và bài"""
+    lesson = one(select(_l.kind).where(_l.id == lesson_id)) if lesson_id else None
+    kind = lesson["kind"] if lesson else None
+    role = role or default_role(plan["type"], kind)
+    if kind:
+        check_placement(plan["type"], role, kind)
     last = scalar(select(func.max(_a.ord)).where(_a.lessonId == lesson_id)) if lesson_id else None
     return one(t.artifacts.insert().values(
-        orgId=k["orgId"], kitId=k["id"], lessonId=lesson_id, ord=(last or 0) + 1 if lesson_id else 0, type=plan["type"], title=plan.get("title") or "Tài liệu mới",
+        orgId=k["orgId"], kitId=k["id"], lessonId=lesson_id, ord=(last or 0) + 1 if lesson_id else 0, type=plan["type"], title=plan.get("title") or "Item mới",
         summary=plan.get("summary") or "", status=status, img=IMG_OF.get(plan["type"], "office"), content={**(content or {}), "plan": plan},
+        role=role, required=required,
     ).returning(t.artifacts))
 
 

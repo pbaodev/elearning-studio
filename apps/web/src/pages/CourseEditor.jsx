@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlignLeft, AlignCenter, AlignRight, Type, HelpCircle, ChevronLeft, Eye, Sparkles, Plus, ArrowUp, ArrowDown, Copy, Trash2, X, Check, GripVertical, Code2, FileText, Wand2, AlertTriangle, PenLine } from 'lucide-react'
+import { AlignLeft, AlignCenter, AlignRight, Type, Sparkles, Plus, ArrowUp, ArrowDown, Copy, Trash2, X, Check, GripVertical, Code2, FileText, Wand2, AlertTriangle, PenLine } from 'lucide-react'
 import { useStore, uid } from '../store'
-import { DIFFS, diffName, QTYPES, questionFields } from '../data'
+import { DIFFS, diffName, QTYPES, ROLES, questionFields } from '../data'
 import { TypePicker, MatrixEditor } from './QuizSheet'
 import { Tip, SrcChip, Modal, Spinner } from '../ui'
 import { BlockView, BLOCK_SIZES, BLOCK_ALIGNS, BLOCK_BGS, ALIGNABLE } from '../blocks'
@@ -120,18 +120,16 @@ function GapFix({ artId, b, onReplace }) {
   )
 }
 
-function LessonEditor({ art, lesson, up, onBack }) {
+/** Khối nội dung của Bài đọc: sửa tại chỗ, chèn, sắp xếp, sửa bằng AI. Mở từ cảnh báo (?b=) thì cuộn tới đúng khối */
+function BlockCanvas({ art, up }) {
   const [lib, setLib] = useState(null)
   const [aiAt, setAiAt] = useState(null)
   const [fmtAt, setFmtAt] = useState(null)
   const [hover, setHover] = useState(null)
-  const nav = useNavigate()
-  const li = art.lessons.findIndex((l) => l.id === lesson.id)
-  const upL = (fn) => up((a) => fn(a.lessons[li]))
-  const move = (i, dir) => { setFmtAt(null); setAiAt(null); doMove(i, dir) }
-  const doMove = (i, dir) => upL((l) => { const j = i + dir; if (j < 0 || j >= l.blocks.length) return; [l.blocks[i], l.blocks[j]] = [l.blocks[j], l.blocks[i]] })
-  const insert = (at, b) => { upL((l) => { l.blocks.splice(at, 0, { ...b, id: uid('b') }) }); setLib(null) }
-  // mở từ cảnh báo khi chốt / xuất bản (?b=): cuộn tới đúng khối và làm nổi khối đó
+  const blocks = art.blocks ?? []
+  const upB = (fn) => up((a) => { a.blocks = a.blocks ?? []; fn(a.blocks) })
+  const move = (i, dir) => { setFmtAt(null); setAiAt(null); upB((bs) => { const j = i + dir; if (j < 0 || j >= bs.length) return; [bs[i], bs[j]] = [bs[j], bs[i]] }) }
+  const insert = (at, b) => { upB((bs) => { bs.splice(at, 0, { ...b, id: uid('b') }) }); setLib(null) }
   const [params] = useSearchParams()
   const target = params.get('b')
   const [flash, setFlash] = useState(null)
@@ -145,21 +143,9 @@ function LessonEditor({ art, lesson, up, onBack }) {
     return () => clearTimeout(t)
   }, [target])
   return (
-    <div className="min-h-full pb-24">
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white px-4">
-        <button className="icon-btn" onClick={onBack} aria-label="Về danh sách bài"><ChevronLeft size={20} /></button>
-        <span className="h-7 w-px bg-line" />
-        <span className="max-w-[420px] truncate rounded-lg bg-neutral-100 px-3 py-1.5 text-[14px] font-semibold">{lesson.title || 'Bài chưa đặt tên'}</span>
-        <div className="flex-1" />
-        <Tip label="Xem trước" onClick={() => nav(`/preview/${art.id}?l=${lesson.id}`)}><Eye size={19} /></Tip>
-      </header>
-      <div className="mx-auto max-w-[680px] px-6 pt-12">
-        <h1 className="font-lato text-[40px] font-black leading-tight"><Editable value={lesson.title} onChange={(v) => upL((l) => { l.title = v })} className="block" placeholder="Tên bài học" /></h1>
-        <div className="mt-10 h-1 w-28 bg-brand" />
-      </div>
-      <div className="mt-10 border-t border-line" />
-      {lesson.blocks.length === 0 && <p className="mx-auto mt-10 max-w-[680px] px-6 text-[15px] text-neutral-500">Bài này chưa có nội dung. Bấm "Thêm khối" để bắt đầu.</p>}
-      {lesson.blocks.map((b, i) => (
+    <>
+      {blocks.length === 0 && <p className="mx-auto mt-10 max-w-[680px] px-6 text-[15px] text-neutral-500">Bài đọc chưa có nội dung. Bấm “Thêm khối” để bắt đầu.</p>}
+      {blocks.map((b, i) => (
         <div key={b.id} id={`blk-${b.id}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} className={`relative scroll-mt-20 border-b border-dashed py-10 transition-colors duration-700 ${flash === b.id ? 'bg-amber-50' : hover === i ? 'border-neutral-300 bg-neutral-50/40' : 'border-transparent'}`}>
           {(hover === i || fmtAt === i) && <>
             {b.t !== 'image' && b.t !== 'gap' && <div className="absolute left-5 top-4 z-10 flex items-center gap-0.5 rounded-full bg-white px-1.5 py-1 shadow-card">
@@ -169,22 +155,22 @@ function LessonEditor({ art, lesson, up, onBack }) {
               {b.t !== 'gap' && <Tip label="Định dạng khối" active={fmtAt === i} className="h-8 w-8" onClick={() => setFmtAt(fmtAt === i ? null : i)}><Type size={16} /></Tip>}
               <Tip label="Lên" className="h-8 w-8" onClick={() => move(i, -1)}><ArrowUp size={16} /></Tip>
               <Tip label="Xuống" className="h-8 w-8" onClick={() => move(i, 1)}><ArrowDown size={16} /></Tip>
-              <Tip label="Nhân đôi" className="h-8 w-8" onClick={() => upL((l) => { l.blocks.splice(i + 1, 0, { ...structuredClone(b), id: uid('b') }) })}><Copy size={16} /></Tip>
-              <Tip label="Xóa" className="h-8 w-8" onClick={() => { setFmtAt(null); setAiAt(null); upL((l) => { l.blocks.splice(i, 1) }) }}><Trash2 size={16} /></Tip>
+              <Tip label="Nhân đôi" className="h-8 w-8" onClick={() => upB((bs) => { bs.splice(i + 1, 0, { ...structuredClone(b), id: uid('b') }) })}><Copy size={16} /></Tip>
+              <Tip label="Xóa" className="h-8 w-8" onClick={() => { setFmtAt(null); setAiAt(null); upB((bs) => { bs.splice(i, 1) }) }}><Trash2 size={16} /></Tip>
             </div>
           </>}
-          {fmtAt === i && <BlockStyle b={b} onChange={(nb) => upL((l) => { l.blocks[i] = nb })} onClose={() => setFmtAt(null)} />}
-          {aiAt === i && <AiEdit artId={art.id} kind="block" value={b} onClose={() => setAiAt(null)} onApply={(nb) => upL((l) => { l.blocks[i] = { ...nb, id: b.id, nosrc: undefined } })} />}
+          {fmtAt === i && <BlockStyle b={b} onChange={(nb) => upB((bs) => { bs[i] = nb })} onClose={() => setFmtAt(null)} />}
+          {aiAt === i && <AiEdit artId={art.id} kind="block" value={b} onClose={() => setAiAt(null)} onApply={(nb) => upB((bs) => { bs[i] = { ...nb, id: b.id, nosrc: undefined } })} />}
           {b.nosrc && <div className="mx-auto mb-3 max-w-[680px] px-6"><span className="chip bg-amber-50 text-amber-700"><AlertTriangle size={12} />Chưa có nguồn trích dẫn, kiểm tra lại nội dung</span></div>}
-          <BlockView b={b} editor onChange={(nb) => upL((l) => { l.blocks[i] = nb })} />
-          {b.t === 'gap' && <GapFix artId={art.id} b={b} onReplace={(nb) => upL((l) => { l.blocks[i] = nb })} />}
+          <BlockView b={b} editor onChange={(nb) => upB((bs) => { bs[i] = nb })} />
+          {b.t === 'gap' && <GapFix artId={art.id} b={b} onReplace={(nb) => upB((bs) => { bs[i] = nb })} />}
           <button onClick={() => setLib(i + 1)} className={`absolute -bottom-4 left-1/2 z-10 grid h-8 w-8 -translate-x-1/2 place-items-center rounded-full bg-ink text-white shadow transition ${hover === i ? 'opacity-100' : 'opacity-0'}`} aria-label="Thêm khối"><Plus size={16} /></button>
         </div>
       ))}
-      <div className="mt-10 flex justify-center"><button onClick={() => setLib(lesson.blocks.length)} className="btn-line"><Plus size={16} />Thêm khối</button></div>
+      <div className="mt-10 flex justify-center"><button onClick={() => setLib(blocks.length)} className="btn-line"><Plus size={16} />Thêm khối</button></div>
       <RichToolbar />
       <BlockLibrary artId={art.id} open={lib !== null} onClose={() => setLib(null)} onPick={(b) => insert(lib, b)} />
-    </div>
+    </>
   )
 }
 
@@ -293,8 +279,7 @@ function GenQuestions({ open, onClose, art, onAdd }) {
   )
 }
 
-function QuizEditor({ art, up, onBack, exam = false }) {
-  const nav = useNavigate()
+function QuizEditor({ art, up }) {
   const skills = useSkills()
   const [sel, setSel] = useState('settings')
   const [gen, setGen] = useState(false)
@@ -308,13 +293,11 @@ function QuizEditor({ art, up, onBack, exam = false }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-4">
-        {onBack && <><button className="icon-btn" onClick={onBack} aria-label="Về danh sách bài"><ChevronLeft size={20} /></button><span className="h-7 w-px bg-line" /></>}
-        <span className="rounded-lg bg-neutral-100 px-3 py-1.5 text-[14px] font-semibold">{exam ? 'Đề kiểm tra' : 'Bài kiểm tra'}</span>
+        <span className="rounded-lg bg-neutral-100 px-3 py-1.5 text-[14px] font-semibold">{ROLES[art.role]?.name ?? 'Quiz trong Kho đề'}</span>
         <span className="chip bg-violet-50 text-violet-700">{skillName}</span>
         <span className="text-[13px] text-neutral-500">{approved}/{qz.questions.length} câu trong ngân hàng đề</span>
         <div className="flex-1" />
         {approved < qz.questions.length && <button onClick={() => upQ((z) => { z.questions.forEach((x) => { x.approved = true }) })} className="btn-line btn-sm h-8"><Check size={14} />Duyệt tất cả {qz.questions.length - approved} câu</button>}
-        {!exam && <Tip label="Xem trước" onClick={() => nav(`/preview/${art.id}?l=quiz`)}><Eye size={19} /></Tip>}
       </header>
       <div className="flex flex-1 overflow-hidden">
         <aside className="scroll-thin w-[340px] shrink-0 overflow-y-auto bg-neutral-100">
@@ -335,10 +318,10 @@ function QuizEditor({ art, up, onBack, exam = false }) {
         <main className="scroll-thin flex-1 overflow-y-auto">
           {sel === 'settings' ? (
             <div className="mx-auto max-w-[720px] px-8 py-12">
-              <h1 className="font-lato text-[44px] font-black leading-tight">{exam ? <Editable value={art.title} className="block" placeholder="Tên đề kiểm tra" onChange={(v) => up((a) => { a.title = v })} /> : 'Bài kiểm tra'}</h1>
+              <h1 className="font-lato text-[44px] font-black leading-tight"><Editable value={art.title} className="block" placeholder="Tên Quiz" onChange={(v) => up((a) => { a.title = v })} /></h1>
               <div className="mt-8 h-1 w-28 bg-brand" />
-              {exam && <p className="mt-8 font-serif text-[17px] text-neutral-800"><Editable value={art.summary} multiline className="block" placeholder="Mô tả cho người thi (hiện ở màn mở đầu)" onChange={(v) => up((a) => { a.summary = v })} /></p>}
-              <p className="mt-6 font-serif text-[17px] text-neutral-500">{exam ? 'Đề' : 'Bài kiểm tra'} cho kỹ năng {skillName}. Chỉ câu đã duyệt được xuất. {qz.matrix?.length ? 'Trong gói đề QTI, mỗi lượt thi rút ngẫu nhiên đúng số câu của từng ô trong ma trận đề, xáo thứ tự câu.' : 'Trong gói đề QTI, mỗi lượt thi rút ngẫu nhiên số câu theo cấu hình, xáo thứ tự câu.'}</p>
+              <p className="mt-8 font-serif text-[17px] text-neutral-800"><Editable value={art.summary} multiline className="block" placeholder="Mục đích / mô tả cho người học (hiện ở màn mở đầu)" onChange={(v) => up((a) => { a.summary = v })} /></p>
+              <p className="mt-6 font-serif text-[17px] text-neutral-500">Quiz cho kỹ năng {skillName}. {ROLES[art.role]?.desc ?? ''} Chỉ câu đã duyệt được xuất. {qz.matrix?.length ? 'Trong gói đề QTI, mỗi lượt thi rút ngẫu nhiên đúng số câu của từng ô trong ma trận đề, xáo thứ tự câu.' : 'Trong gói đề QTI, mỗi lượt thi rút ngẫu nhiên số câu theo cấu hình, xáo thứ tự câu.'}</p>
               <div className="card mt-10 divide-y divide-line">
                 <div className="flex items-center gap-4 px-5 py-4"><div className="flex-1"><div className="font-semibold">Loại bài</div><div className="text-[13px] text-neutral-600">Luyện tập: câu chấm tự động được đưa vào gói SCORM. Chính thức: không vào gói SCORM, chỉ xuất riêng dạng đề QTI kèm đáp án</div></div>
                   <div className="flex rounded-lg bg-neutral-100 p-1 text-[14px]">{[['practice', 'Luyện tập'], ['official', 'Thi chính thức']].map(([k, l]) => <button key={k} onClick={() => upQ((z) => { z.mode = k })} className={`rounded-md px-3 py-1.5 ${qz.mode === k ? 'bg-white font-semibold shadow-card' : 'text-neutral-600'}`}>{l}</button>)}</div></div>
@@ -393,7 +376,7 @@ function QuizEditor({ art, up, onBack, exam = false }) {
   )
 }
 
-/** Đề kiểm tra riêng của bộ: chỉ có ngân hàng câu và cài đặt thi */
+/** Quiz (Knowledge Check / Lesson Quiz / Final Assessment, hoặc đề trong Kho đề): ngân hàng câu và cài đặt thi */
 export function ExamEditor({ art, kit, up, saveText, onRestored }) {
   const nav = useNavigate()
   const [share, setShare] = useState(false)
@@ -401,69 +384,28 @@ export function ExamEditor({ art, kit, up, saveText, onRestored }) {
     <div className="flex h-full flex-col">
       <ArtifactTop art={art} kit={kit} saveText={saveText} onRestored={onRestored} onShare={() => setShare(true)} onPreview={() => nav(`/preview/${art.id}`)} />
       <DraftBar art={art} />
-      <div className="min-h-0 flex-1"><QuizEditor art={art} up={up} exam /></div>
+      <div className="min-h-0 flex-1"><QuizEditor art={art} up={up} /></div>
       <PublishModal open={share} art={art} onClose={() => setShare(false)} onChanged={onRestored} />
     </div>
   )
 }
 
-/** Thêm bài học: bài trống để tự viết, hoặc AI soạn theo tên bài và yêu cầu (có trích nguồn) */
-function AddLesson({ open, onClose, art, onAdd }) {
-  const { say } = useStore()
-  const [title, setTitle] = useState('')
-  const [instruction, setInstruction] = useState('')
-  const [busy, setBusy] = useState(false)
-  const done = (lesson) => { onAdd(lesson); setTitle(''); setInstruction(''); onClose() }
-  const blank = () => done({ id: uid('l'), kind: 'lesson', title: title.trim(), blocks: [] })
-  const ai = async () => {
-    setBusy(true)
-    try { const r = await post(`/artifacts/${art.id}/lessons/generate`, { title: title.trim(), instruction }); done(r.lesson); say('AI đã soạn bài mới, rà lại nội dung và nguồn trích') } catch (e) { say(e.message) } finally { setBusy(false) }
-  }
-  const ground = 'tài liệu nguồn của khóa'
-  return (
-    <Modal open={open} onClose={onClose} w={540} title="Thêm bài học" sub={`Tạo bài trống để tự viết, hoặc để AI soạn từ ${ground}; mỗi khối ghi rõ nguồn, chỗ không có căn cứ được đánh dấu.`}
-      footer={<><button className="btn-line h-10" disabled={busy || title.trim().length < 2} onClick={blank}>Tạo bài trống</button><button className="btn-dark h-10" disabled={busy || title.trim().length < 2} onClick={ai}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={16} />AI soạn bài</>}</button></>}>
-      <label className="block text-[14px]"><div className="mb-1 font-medium">Tên bài</div><input autoFocus className="field py-2" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Rollback khi triển khai lỗi" /></label>
-      <label className="mt-4 block text-[14px]"><div className="mb-1 font-medium">Yêu cầu cho AI (tùy chọn)</div><textarea className="field min-h-[88px] py-2" maxLength={2000} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="Nội dung cần có, ví dụ: các bước rollback và thời hạn 15 phút" /></label>
-    </Modal>
-  )
-}
-
-export default function CourseEditor({ art, kit, up, saveText, onRestored }) {
-  const { confirmBox } = useStore()
-  const [params, setParams] = useSearchParams()
+/** Bài đọc (item "text"): tên, mục đích, rồi các khối nội dung, không có cấp bài con bên trong */
+export default function TextEditor({ art, kit, up, saveText, onRestored }) {
   const nav = useNavigate()
   const [share, setShare] = useState(false)
-  const [adding, setAdding] = useState(false)
-  const l = params.get('l') ?? params.get('lesson')
-  const lesson = art.lessons.find((x) => x.id === l)
-  if (lesson?.kind === 'quiz') return <QuizEditor art={art} up={up} onBack={() => setParams({})} />
-  if (lesson) return <LessonEditor art={art} lesson={lesson} up={up} onBack={() => setParams({})} />
-  const lessonCount = art.lessons.filter((x) => x.kind === 'lesson').length
   return (
     <div className="min-h-full pb-24">
       <ArtifactTop art={art} kit={kit} saveText={saveText} onRestored={onRestored} onShare={() => setShare(true)} onPreview={() => nav(`/preview/${art.id}`)} />
       <DraftBar art={art} />
-      <div className="mx-auto max-w-[760px] px-6 pt-12">
-        <h1 className="font-lato text-[44px] font-black leading-tight"><Editable value={art.title} onChange={(v) => up((a) => { a.title = v })} className="block" placeholder="Tên tài liệu" /></h1>
-        <div className="mt-10 h-1 w-28 bg-brand" />
-        <p className="mt-14 font-serif text-[17px] leading-[1.9] text-neutral-800"><Editable value={art.summary} multiline onChange={(v) => up((a) => { a.summary = v })} className="block" placeholder="Mô tả ngắn về tài liệu" /></p>
-        <div className="mt-14">
-          {art.lessons.map((x) => (
-            <div key={x.id} className="group/l flex items-center gap-4 border-b border-line py-5">
-              {x.kind === 'quiz' ? <HelpCircle size={20} /> : <AlignLeft size={20} />}
-              <div className="min-w-0 flex-1"><div className="text-[18px] font-semibold">{x.kind === 'quiz' ? 'Bài kiểm tra' : <Editable value={x.title} className="block" placeholder="Tên bài học" onChange={(v) => up((a) => { a.lessons.find((y) => y.id === x.id).title = v })} />}</div><div className="text-[13px] text-neutral-500">{x.kind === 'quiz' ? `${art.quiz.mode === 'official' ? 'Thi chính thức' : 'Luyện tập'} · ${art.quiz.questions.filter((y) => y.approved).length}/${art.quiz.questions.length} câu đã duyệt${art.quiz.proctor ? ' · có giám sát' : ''}` : `Bài học · ${x.blocks.length} khối${x.blocks.some((b) => b.t === 'gap') ? ' · có chỗ thiếu căn cứ' : ''}`}</div></div>
-              {x.kind !== 'quiz' && <span className="flex opacity-0 group-hover/l:opacity-100">{[[-1, 'Lên', ArrowUp], [1, 'Xuống', ArrowDown]].map(([d, t, I]) => { const lessons = art.lessons.filter((y) => y.kind === 'lesson'); const at = lessons.indexOf(x); const ok = at + d >= 0 && at + d < lessons.length; return <button key={t} title={`Chuyển bài ${t.toLowerCase()}`} disabled={!ok} onClick={() => up((a) => { const i = a.lessons.findIndex((y) => y.id === x.id); const j = a.lessons.findIndex((y) => y.id === lessons[at + d].id); [a.lessons[i], a.lessons[j]] = [a.lessons[j], a.lessons[i]] })} className="icon-btn h-8 w-8 disabled:opacity-30"><I size={16} /></button> })}</span>}
-              {x.kind !== 'quiz' && <button title="Xóa bài" onClick={async () => { if (await confirmBox(`Xóa bài "${x.title}"?`, { ok: 'Xóa', danger: true })) up((a) => { a.lessons = a.lessons.filter((y) => y.id !== x.id) }) }} className="icon-btn h-8 w-8 opacity-0 group-hover/l:opacity-100"><Trash2 size={16} /></button>}
-              <button className="btn-line btn-sm h-9" onClick={() => setParams({ l: x.id })}>{x.kind === 'quiz' ? 'Mở bài kiểm tra' : 'Mở bài học'}</button>
-            </div>
-          ))}
-          <button onClick={() => setAdding(true)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 py-3.5 text-[15px] font-semibold text-neutral-700 hover:border-ink hover:text-ink"><Plus size={17} />Thêm bài học</button>
-          {art.type === 'qr' && lessonCount > 3 && <p className="mt-2 text-[13px] text-neutral-500">Tài liệu nhanh nên gọn, khoảng 3 bài. Nội dung dài nên đưa vào Nội dung rồi tạo thêm định dạng khác.</p>}
-        </div>
+      <div className="mx-auto max-w-[680px] px-6 pt-12">
+        <h1 className="font-lato text-[40px] font-black leading-tight"><Editable value={art.title} onChange={(v) => up((a) => { a.title = v })} className="block" placeholder="Tên Bài đọc" /></h1>
+        <p className="mt-4 text-[15px] text-neutral-600"><Editable value={art.summary} multiline onChange={(v) => up((a) => { a.summary = v })} className="block" placeholder="Mục đích: người học hiểu / làm được gì sau Bài đọc này" /></p>
+        <div className="mt-8 h-1 w-28 bg-brand" />
       </div>
+      <div className="mt-10 border-t border-line" />
+      <BlockCanvas art={art} up={up} />
       <PublishModal open={share} art={art} onClose={() => setShare(false)} onChanged={onRestored} />
-      <AddLesson open={adding} onClose={() => setAdding(false)} art={art} onAdd={(lesson) => up((a) => { const qi = a.lessons.findIndex((x) => x.kind === 'quiz'); a.lessons.splice(qi < 0 ? a.lessons.length : qi, 0, lesson) })} />
     </div>
   )
 }

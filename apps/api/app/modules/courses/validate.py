@@ -6,15 +6,14 @@ QUESTION_PREVIEW = 40
 SPOT_PREVIEW = 160
 
 
-def _spots(lessons: list[dict]) -> list[dict]:
-    """Các khối thiếu căn cứ / chưa có nguồn theo thứ tự bài, để người soạn bấm tới đúng khối"""
+def _spots(blocks: list[dict]) -> list[dict]:
+    """Các khối thiếu căn cứ / chưa có nguồn của Bài đọc theo thứ tự, để người soạn bấm tới đúng khối"""
     out = []
-    for lesson in lessons:
-        for b in lesson.get("blocks") or []:
-            kind = "gap" if b.get("t") == "gap" else "nosrc" if b.get("nosrc") else None
-            if kind:
-                text_ = strip_tags(b.get("p") if b.get("p") is not None else b.get("h") if b.get("h") is not None else b.get("intro"))
-                out.append({"kind": kind, "lesson": lesson.get("id"), "lessonTitle": strip_tags(lesson.get("title")) or "Bài chưa đặt tên", "block": b.get("id"), "text": text_[:SPOT_PREVIEW]})
+    for i, b in enumerate(blocks):
+        kind = "gap" if b.get("t") == "gap" else "nosrc" if b.get("nosrc") else None
+        if kind:
+            text_ = strip_tags(b.get("p") if b.get("p") is not None else b.get("h") if b.get("h") is not None else b.get("intro"))
+            out.append({"kind": kind, "block": b.get("id"), "index": i + 1, "text": text_[:SPOT_PREVIEW]})
     return out
 
 
@@ -64,7 +63,7 @@ def _question_issues(q: dict, blocking: list[str]) -> None:
 
 
 def _quiz_issues(quiz: dict | None, blocking: list[str], warnings: list[str], required: bool) -> None:
-    """Ngân hàng câu hỏi; đề kiểm tra riêng bắt buộc có câu đã duyệt"""
+    """Ngân hàng câu hỏi của Quiz: bắt buộc có câu đã duyệt"""
     qs = (quiz or {}).get("questions") or []
     approved = [q for q in qs if q.get("approved")]
     if not approved and (required or qs):
@@ -90,22 +89,20 @@ def publish_issues(a: dict) -> dict:
         blocking.append("Tài liệu đang được AI soạn.")
     if not a["title"].strip():
         blocking.append("Tài liệu chưa có tên.")
-    if a["type"] == "qr":
-        lessons = [x for x in c.get("lessons") or [] if x.get("kind") == "lesson"]
-        if not lessons:
-            blocking.append("Chưa có bài học nào.")
-        spots = _spots(lessons)
+    if a["type"] == "text":
+        blocks = c.get("blocks") or []
+        if not [b for b in blocks if b.get("t") not in ("image", "gap")]:
+            blocking.append("Bài đọc chưa có nội dung.")
+        spots = _spots(blocks)
         gaps = sum(1 for x in spots if x["kind"] == "gap")
         nosrc = len(spots) - gaps
         if gaps:
-            warnings.append(f"Còn {gaps} chỗ thiếu căn cứ trong tài liệu nguồn. Người học không thấy các khối này và slide, video trong bài không dùng chúng.")
+            warnings.append(f"Còn {gaps} chỗ thiếu căn cứ trong tài liệu nguồn. Người học không thấy các khối này.")
         if nosrc:
             warnings.append(f"{nosrc} khối chưa có nguồn trích dẫn.")
-        if a["type"] == "qr":
-            _quiz_issues(c.get("quiz"), blocking, warnings, False)
     if a["type"] == "exam":
         if not c.get("quiz"):
-            blocking.append("Đề kiểm tra chưa có ngân hàng câu hỏi.")
+            blocking.append("Quiz chưa có ngân hàng câu hỏi.")
         else:
             _quiz_issues(c["quiz"], blocking, warnings, True)
     if a["type"] == "deck" and not c.get("slides"):
@@ -114,4 +111,6 @@ def publish_issues(a: dict) -> dict:
         blocking.append("Tình huống chưa có cảnh nào.")
     if a["type"] == "video" and not c.get("chapters"):
         blocking.append("Video chưa có chương nào.")
+    if a["type"] == "guide" and not c.get("steps"):
+        blocking.append("Bài thực hành chưa có bước nào.")
     return {"blocking": blocking, "warnings": warnings, "spots": spots}

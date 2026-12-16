@@ -1,12 +1,11 @@
-"""Sửa bằng AI một khối / slide / câu hỏi; AI soạn thêm một khối, một bài học, hoặc câu hỏi theo độ khó và dạng."""
+"""Sửa bằng AI một khối / slide / câu hỏi; AI soạn thêm một khối cho Bài đọc, hoặc câu hỏi cho Quiz theo độ khó và dạng."""
 import json
 
 from app.adapters.ai import ai_json
 from app.modules.courses import schemas as S
-from app.modules.courses.content import qr_content
-from app.modules.courses.drafts import ai_rewrite, draft_qr, hits_text
+from app.modules.courses.content import one_block, quiz_questions
+from app.modules.courses.drafts import ai_rewrite, hits_text
 from app.modules.courses.schemas import NULL_BLOCK, NULL_QUESTION
-from app.modules.courses.service import brief_of
 from app.modules.sources.service import Hit, search_sources
 from app.shared.errors import bad_request
 
@@ -40,20 +39,7 @@ def ai_block(kit: dict, instruction: str) -> dict:
         input=f"Yêu cầu: {instruction}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có)'}",
         mock=lambda: {"block": {**NULL_BLOCK, "t": "para" if hits else "gap", "p": hits[0].text[:300] if hits else f"Tài liệu nguồn chưa có nội dung về: {instruction}", "src": "S1" if hits else None}},
     )
-    c = qr_content({"lessons": [{"title": "", "img": "office", "blocks": [r["block"]]}], "questions": []}, kit, hits, bool(kit["sourceIds"]))
-    blocks = c["lessons"][0]["blocks"]
-    return blocks[1] if len(blocks) > 1 else blocks[0]
-
-
-def ai_lesson(kit: dict, type_: str, title: str, instruction: str) -> dict:
-    """Một phần bài mới trong Bài đọc, căn cứ là tài liệu nguồn của khóa"""
-    hits = search_sources(kit["orgId"], kit["sourceIds"], f"{title}. {instruction}", 10)
-    outline = {"sections": [{"t": title, "items": [instruction] if instruction else []}]}
-    r = draft_qr(kit["orgId"], brief_of(kit), {"title": title, "summary": instruction or title}, outline, hits, "lesson")
-    c = qr_content({"lessons": r["lessons"][:1], "questions": []}, kit, hits, bool(kit["sourceIds"]), max_lessons=1, quiz=False)
-    if not c["lessons"]:
-        raise bad_request("AI chưa soạn được bài học, thử lại hoặc viết yêu cầu cụ thể hơn")
-    return {**c["lessons"][0], "title": title}
+    return one_block(r["block"], hits, bool(kit["sourceIds"]))
 
 
 # Độ khó (trường level của câu): 1 dễ, 2 trung bình, 3 khó
@@ -102,7 +88,7 @@ def _mock_question(level: int, t: str, i: int, topic: str, src: str | None) -> d
 
 
 def generate_questions(kit: dict, level: int, count: int, focus: str, existing: list[str], types: list[str] | None = None, hits: list[Hit] | None = None) -> list[dict]:
-    """Sinh câu hỏi theo độ khó và dạng. hits: đoạn căn cứ (mặc định tìm trong tài liệu nguồn; khóa đã chốt nội dung thì truyền đoạn của nội dung)"""
+    """Sinh câu hỏi theo độ khó và dạng. hits: đoạn căn cứ (mặc định tìm trong tài liệu nguồn; Quiz của bài / khóa truyền kiến thức đã dạy)"""
     hits = hits if hits is not None else search_sources(kit["orgId"], kit["sourceIds"], focus or kit["title"], 10)
     kinds = f"chỉ dùng các dạng sau, chia đều: {'; '.join(HOW[x] for x in types)}" if types else KIND_BY_LEVEL.get(level, KIND_BY_LEVEL[1])
     pool = types or LEVEL_KINDS.get(level, LEVEL_KINDS[1])
@@ -116,5 +102,4 @@ def generate_questions(kit: dict, level: int, count: int, focus: str, existing: 
     )
     allowed = [q for q in r["questions"] if not types or q["type"] in types]
     # độ khó do người soạn chọn, không để AI tự đổi
-    c = qr_content({"lessons": [], "questions": [{**q, "level": level} for q in allowed[:count]]}, kit, hits, True)
-    return c["quiz"]["questions"]
+    return quiz_questions([{**q, "level": level} for q in allowed[:count]], hits)

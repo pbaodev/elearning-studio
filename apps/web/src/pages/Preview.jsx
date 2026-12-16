@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, AlignLeft, HelpCircle, Menu, Flag, CheckCircle2 } from 'lucide-react'
+import { ChevronLeft, Flag, CheckCircle2 } from 'lucide-react'
 import { useMe } from '../store'
-import { fmtTime } from '../data'
-import { Thumb, Spinner, Modal } from '../ui'
+import { fmtTime, ROLES } from '../data'
+import { Thumb, Spinner } from '../ui'
 import { QuizSheet } from './QuizSheet'
 import { BlockView } from '../blocks'
 import { DeviceBar, DEVICES } from './Common'
@@ -24,45 +24,39 @@ function useProgress(art, preview) {
   return { done, mark }
 }
 
-/* ---------- Tài liệu nhanh ---------- */
-function CoursePlayer({ art, start, preview }) {
-  const [cur, setCur] = useState(start)
-  const [side, setSide] = useState(true)
+/* ---------- Bài đọc ---------- */
+// đơn vị học của Bài đọc: đọc hết (giống trình học SCORM)
+export const READ_UNIT = 'read'
+
+function TextPlayer({ art, preview }) {
   const { done, mark } = useProgress(art, preview)
-  const lessons = art.lessons
-  const L = lessons.find((x) => x.id === cur)
-  const idx = lessons.indexOf(L)
-  const learnCount = lessons.filter((x) => x.kind === 'lesson').length
-  const pct = Math.round((done.length / Math.max(1, learnCount)) * 100)
-  const off = useOffline()
-  const [quiz, setQuiz] = useState(false)
-  const openQuiz = () => (off ? off.onQuiz(art) : setQuiz(true))
-  const sheet = <Modal open={quiz} onClose={() => setQuiz(false)} w={760} title="Bài kiểm tra" sub={`${art.questions?.length ?? 0} câu · đạt từ ${art.quiz?.passScore ?? 80}%. Người soạn và reviewer thấy đáp án; người học làm bài trên LMS nhận gói.`}><QuizSheet questions={art.questions} /></Modal>
-  if (!cur) return (
-    <div>
-      {sheet}
-      <div className="grid min-h-[520px] grid-cols-2">
-        <div className="flex flex-col justify-center bg-brand px-[14%]"><div className="font-lato text-[14px] font-bold uppercase tracking-wider">{art.kitTitle}</div><h1 className="mt-5 font-lato text-[34px] font-black leading-tight">{art.title}</h1><button onClick={() => setCur(lessons[0].id)} className="mt-7 w-fit rounded-full bg-ink px-9 py-3.5 font-lato text-[13px] font-bold tracking-wider text-white">{done.length ? 'HỌC TIẾP' : 'BẮT ĐẦU KHÓA HỌC'}</button></div>
-        <Thumb img={art.img} />
+  const finished = done.includes(READ_UNIT)
+  return (
+    <div className="pb-24">
+      <div className="mx-auto max-w-[680px] px-6 pt-12">
+        {art.kitTitle && <div className="font-lato text-[13px] font-bold uppercase tracking-wider text-neutral-500">{art.kitTitle}</div>}
+        <h1 className="mt-3 font-lato text-[38px] font-black leading-tight">{art.title}</h1>
+        {art.summary && <p className="mt-4 font-serif text-[17px] text-neutral-700">{art.summary}</p>}
+        <div className="mt-8 h-1 w-28 bg-brand" />
       </div>
-      <div className="mx-auto max-w-[620px] px-6 py-14 font-serif text-[17px] leading-[1.9]">{art.summary}
-        <div className="mt-10 font-sans">{lessons.map((x, i) => <button key={x.id} onClick={() => (x.kind === 'quiz' ? openQuiz() : setCur(x.id))} className="flex w-full items-center gap-4 border-b border-line py-4 text-left"><span className="w-6 text-neutral-400">{i + 1}</span>{x.kind === 'quiz' ? <HelpCircle size={18} /> : <AlignLeft size={18} />}<span className="flex-1 font-lato text-[17px] font-bold">{x.kind === 'quiz' ? 'Bài kiểm tra' : x.title}</span>{done.includes(x.id) && <CheckCircle2 size={18} className="text-emerald-600" />}</button>)}</div>
-      </div>
+      <div className="mt-10 space-y-14 border-t border-line pb-14 pt-14">{(art.blocks ?? []).map((b) => <div key={b.id}><BlockView b={b} /></div>)}</div>
+      <div className="text-center"><button onClick={() => mark(READ_UNIT)} className="inline-flex items-center gap-2 rounded-full bg-brand px-12 py-3.5 font-lato text-[14px] font-bold tracking-wider text-white">{finished ? <><CheckCircle2 size={16} />ĐÃ HOÀN THÀNH</> : 'HOÀN THÀNH'}</button></div>
     </div>
   )
+}
+
+/* ---------- Quiz ---------- */
+function QuizView({ art }) {
+  const off = useOffline()
+  const quiz = art.offlineQuiz
+  // trong gói SCORM: người học làm bài và được chấm ngay; xem trước trên web: người soạn / reviewer thấy câu và đáp án
   return (
-    <div className="flex min-h-full">
-      {sheet}
-      {side && <aside className="sticky top-0 h-[calc(100vh-56px)] w-[300px] shrink-0 overflow-y-auto bg-neutral-100">
-        <div className="bg-brand px-6 pb-5 pt-5"><div className="font-lato text-[26px] font-black leading-tight">{art.title}</div><div className="mt-6 h-px bg-ink/30" /><div className="mt-2 text-[11px] font-bold tracking-wide">{pct}% HOÀN THÀNH</div></div>
-        {lessons.map((x) => <button key={x.id} onClick={() => (x.kind === 'quiz' ? openQuiz() : setCur(x.id))} className={`flex w-full items-center gap-3 px-5 py-4 text-left text-[13px] font-semibold ${x.id === cur ? 'border-l-4 border-brand bg-white' : 'hover:bg-white/60'}`}>{x.kind === 'quiz' ? <HelpCircle size={15} /> : <AlignLeft size={15} />}<span className="flex-1">{x.kind === 'quiz' ? 'Bài kiểm tra' : x.title}</span><span className={`h-4 w-4 rounded-full border-2 ${done.includes(x.id) ? 'border-brand bg-brand' : 'border-neutral-400'}`} /></button>)}
-      </aside>}
-      <div className="flex-1">
-        <button onClick={() => setSide(!side)} className="icon-btn m-3" aria-label="Ẩn hiện mục lục"><Menu size={18} /></button>
-        <div className="mx-auto max-w-[680px] px-6 pt-6"><div className="font-serif text-[13px] italic text-neutral-500">Bài {idx + 1} / {lessons.length}</div><h1 className="mt-3 font-lato text-[38px] font-black leading-tight">{L.title}</h1><div className="mt-8 h-1 w-28 bg-brand" /></div>
-        <div className="mt-10 space-y-14 border-t border-line pb-14 pt-14">{L.blocks.map((b) => <div key={b.id}><BlockView b={b} /></div>)}</div>
-        <div className="pb-24 text-center"><button onClick={() => { mark(cur); const next = lessons[idx + 1]; if (next?.kind === 'quiz') openQuiz(); else { setCur(next?.id || cur); window.scrollTo(0, 0) } }} className="rounded-full bg-brand px-12 py-3.5 font-lato text-[14px] font-bold tracking-wider text-white">{lessons[idx + 1] ? 'TIẾP TỤC' : 'HOÀN THÀNH'}</button></div>
-      </div>
+    <div className="mx-auto max-w-[820px] px-6 py-10">
+      <div className="text-[13px] font-semibold uppercase tracking-wider text-neutral-500">{ROLES[art.role]?.name ?? 'Quiz'}</div>
+      <h1 className="mt-2 font-lato text-[30px] font-black">{art.title}</h1>
+      <p className="mt-2 text-[14px] text-neutral-600">{art.summary}</p>
+      {off && quiz ? <button onClick={() => off.onQuiz(art)} className="btn-dark mt-6 h-11">Làm bài · {quiz.questions.length} câu{quiz.graded ? ` · đạt từ ${quiz.passScore}%` : ''}</button>
+        : <div className="mt-6"><QuizSheet questions={art.questions} /></div>}
     </div>
   )
 }
@@ -131,18 +125,18 @@ function GuideViewer({ art, preview }) {
 }
 
 /** Trình học dùng chung: xem trước trên web (người soạn, reviewer) và trình học trong gói SCORM */
-export function Player({ art, preview, start }) {
+export function Player({ art, preview }) {
   const nav = useNavigate()
   const off = useOffline()
   const { done, mark } = useProgress(art, preview)
   return (
     <>
-      {art.type === 'qr' && <CoursePlayer key={start || 'cover'} art={art} start={start} preview={preview} />}
+      {art.type === 'text' && <TextPlayer art={art} preview={preview} />}
       {art.type === 'video' && <VideoPlayer art={art} preview={preview} />}
       {art.type === 'scenario' && <div className="h-[calc(100vh-56px)]"><ScenarioPlay art={art} onExit={() => { if (!done.includes('end')) mark('end'); if (off) off.onExit(); else nav(-1) }} /></div>}
       {art.type === 'deck' && <DeckViewer art={art} preview={preview} />}
       {art.type === 'guide' && <GuideViewer art={art} preview={preview} />}
-      {art.type === 'exam' && <div className="mx-auto max-w-[820px] px-6 py-10"><h1 className="font-lato text-[30px] font-black">{art.title}</h1><p className="mt-2 text-[14px] text-neutral-600">{art.summary}</p><div className="mt-6"><QuizSheet questions={art.questions} /></div></div>}
+      {art.type === 'exam' && <QuizView art={art} />}
     </>
   )
 }
@@ -153,7 +147,6 @@ const Err = ({ e }) => <div className="grid h-full place-items-center text-cente
 /** Xem trước bản nháp ở nhiều cỡ màn hình: người soạn (có nút Sửa) và reviewer được mời */
 export function Preview() {
   const { aid } = useParams()
-  const [params] = useSearchParams()
   const nav = useNavigate()
   const { me } = useMe()
   const [device, setDevice] = useState('desktop')
@@ -169,7 +162,7 @@ export function Preview() {
         right={editor ? <button className="btn-dark btn-sm ml-3 h-9" onClick={() => nav(`/edit/${aid}`)}>Sửa</button> : <button className="btn-dark btn-sm ml-3 h-9" onClick={() => nav(`/review/${q.data.kitId}?a=${aid}`)}>Góp ý</button>} />
       <div className="scroll-thin flex-1 overflow-y-auto bg-neutral-100">
         <div className="mx-auto min-h-full bg-white transition-all" style={{ width: w, maxWidth: '100%' }}>
-          <Player art={q.data} preview start={params.get('l') === 'quiz' ? null : params.get('l')} />
+          <Player art={q.data} preview />
         </div>
       </div>
     </div>

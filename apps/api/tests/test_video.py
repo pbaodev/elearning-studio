@@ -24,7 +24,7 @@ def test_rerender_reuses_unchanged_segments(ctx):
     v = ctx.author("GET", f"/api/artifacts/{state['id']}").body
     slides = v["slides"]
     slides[0]["notes"] = "Lời đọc mới cho đoạn mở đầu."
-    ctx.author("PATCH", f"/api/artifacts/{state['id']}", {"content": {**v, "slides": slides}})
+    assert ctx.author("PATCH", f"/api/artifacts/{state['id']}", {"content": {"slides": slides}}).status == 200
     assert ctx.author("POST", f"/api/artifacts/{state['id']}/render").status == 200
     drain_jobs()
     assert ctx.author("GET", f"/api/artifacts/{state['id']}").body["render"]["reused"] == len(slides) - 1

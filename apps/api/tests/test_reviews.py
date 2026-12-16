@@ -28,8 +28,8 @@ def test_invite_only_reviewers_without_duplicates(ctx):
 
 def test_comment_with_anchor_reply_and_resolve(ctx):
     sec = kit_by(ctx.author, "An toàn")
-    qr = next(a for a in sec["artifacts"] if a["type"] == "qr")
-    c = ctx.reviewer("POST", f"/api/reviews/kits/{sec['id']}/comments", {"body": "Thiếu bước báo cho bộ phận IT", "artifactId": qr["id"], "anchor": {"key": "lesson:x", "label": "Bài 3: Lỡ bấm rồi thì làm gì"}})
+    qr = next(a for a in sec["artifacts"] if a["type"] == "text")
+    c = ctx.reviewer("POST", f"/api/reviews/kits/{sec['id']}/comments", {"body": "Thiếu bước báo cho bộ phận IT", "artifactId": qr["id"], "anchor": {"key": "block:x", "label": "Lỡ bấm rồi thì làm gì"}})
     assert c.status == 200
     docker = kit_by(ctx.author, "Docker")
     assert ctx.reviewer("POST", f"/api/reviews/kits/{sec['id']}/comments", {"body": "x", "artifactId": docker["artifacts"][0]["id"]}).status == 404
@@ -38,7 +38,7 @@ def test_comment_with_anchor_reply_and_resolve(ctx):
     assert ctx.author("PATCH", f"/api/reviews/comments/{c.body['id']}", {"resolved": True}).status == 200
     d = ctx.reviewer("GET", f"/api/reviews/kits/{sec['id']}").body
     top = next(x for x in d["comments"] if x["id"] == c.body["id"])
-    assert top["artifactId"] == qr["id"] and top["anchor"]["label"] == "Bài 3: Lỡ bấm rồi thì làm gì" and top["resolvedBy"] == "Nguyễn An"
+    assert top["artifactId"] == qr["id"] and top["anchor"]["label"] == "Lỡ bấm rồi thì làm gì" and top["resolvedBy"] == "Nguyễn An"
     assert top["replies"][0]["body"] == "Đã thêm bước báo IT"
     assert d["candidates"] == []  # reviewer không thấy danh sách để mời
 

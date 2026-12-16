@@ -21,7 +21,7 @@ export function PublishModal({ open, onClose, art, onChanged }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['artifact-meta', art.id] }); qc.invalidateQueries({ queryKey: ['kits'] }); qc.invalidateQueries({ queryKey: ['kit'] }); onChanged?.() }
   const act = async (fn, msg) => { setBusy(true); try { await fn(); refresh(); say(msg) } catch (e) { say(e.message) } finally { setBusy(false) } }
   const blocking = check.data?.blocking ?? [], warnings = check.data?.warnings ?? [], spots = check.data?.spots ?? []
-  const goTo = (x) => { onClose(); nav(`/edit/${art.id}?l=${x.lesson}&b=${x.block}`) }
+  const goTo = (x) => { onClose(); nav(`/edit/${art.id}?b=${x.block}`) }
   return (
     <Modal open={open} onClose={onClose} w={620} title={'Xuất bản'}
       footer={<>
@@ -37,7 +37,7 @@ export function PublishModal({ open, onClose, art, onChanged }) {
           {spots.map((x) => (
             <div key={x.block} className="flex items-center gap-3 px-3 py-2 text-[13px]">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2"><span className={`chip ${x.kind === 'gap' ? 'bg-amber-50 text-amber-800' : 'bg-neutral-100 text-neutral-700'}`}>{x.kind === 'gap' ? 'Thiếu căn cứ' : 'Chưa có nguồn'}</span><span className="truncate font-medium">{x.lessonTitle}</span></div>
+                <div className="flex items-center gap-2"><span className={`chip ${x.kind === 'gap' ? 'bg-amber-50 text-amber-800' : 'bg-neutral-100 text-neutral-700'}`}>{x.kind === 'gap' ? 'Thiếu căn cứ' : 'Chưa có nguồn'}</span><span className="truncate font-medium">Khối {x.index}</span></div>
                 {x.text && <div className="mt-0.5 truncate text-neutral-600" title={x.text}>{x.text}</div>}
               </div>
               <button className="btn-line btn-sm h-8 shrink-0" onClick={() => goTo(x)}>Sửa chỗ này</button>

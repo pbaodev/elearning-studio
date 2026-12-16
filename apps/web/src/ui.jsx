@@ -8,12 +8,12 @@ export const Logo = ({ size = 28 }) => (
   <div className="grid place-items-center rounded-lg bg-ink text-white font-display font-bold" style={{ width: size, height: size, fontSize: size * 0.55 }}>V</div>
 )
 
-const FICON = { qr: BookOpen, deck: Presentation, guide: ListChecks, scenario: Network, video: Video, exam: ClipboardCheck }
+const FICON = { text: BookOpen, deck: Presentation, guide: ListChecks, scenario: Network, video: Video, exam: ClipboardCheck }
 export function FormatIcon({ type, size = 36, r = 10 }) {
   const f = FORMATS[type]; const I = FICON[type]
   return (
     <span className="grid shrink-0 place-items-center" style={{ width: size, height: size, borderRadius: r, background: f.bg, color: f.fg }}>
-      <I size={size * 0.5} strokeWidth={2.2} fill={type === 'qr' || type === 'video' ? f.fg : 'none'} fillOpacity={type === 'qr' ? 0.25 : 1} />
+      <I size={size * 0.5} strokeWidth={2.2} fill={type === 'text' || type === 'video' ? f.fg : 'none'} fillOpacity={type === 'text' ? 0.25 : 1} />
     </span>
   )
 }

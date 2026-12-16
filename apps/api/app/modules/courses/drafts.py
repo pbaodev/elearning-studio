@@ -1,12 +1,13 @@
-"""AI soạn khóa học: chi tiết → dàn ý các bài → Bài đọc của từng bài → slide, video, tình huống soạn từ Bài đọc của bài.
-Mọi đoạn nội dung phải trích một đoạn căn cứ có mã [S#]: đoạn tài liệu nguồn, hoặc đoạn của Bài đọc."""
+"""AI soạn khóa học: chi tiết → dàn ý các bài → từng Learning Item (Bài đọc, Slide, Video, Tình huống) soạn từ tài liệu nguồn
+theo mục đích của item. Các item trong một bài nối tiếp / bổ trợ nhau: AI được cho biết các item khác của bài để không lặp lại.
+Mọi đoạn nội dung phải trích một đoạn căn cứ có mã [S#]."""
 import json
 import re
 from dataclasses import dataclass
 
 from app.adapters.ai import ai_json
 from app.modules.courses import schemas as S
-from app.modules.courses.schemas import NULL_BLOCK, NULL_QUESTION
+from app.modules.courses.schemas import NULL_BLOCK
 from app.modules.sources.service import Hit
 
 RULES = """Bạn là chuyên gia thiết kế đào tạo nội bộ, viết tiếng Việt rõ ràng, câu ngắn, giọng trung tính.
@@ -79,98 +80,53 @@ def _mock_details(goal: str, skills: list[dict], source_names: list[str], sensit
 
 
 # ---------- 2. Dàn ý ----------
-OUTLINE_HINT = {
-    "course": "Dàn ý cả khóa: 3–8 bài học (sections) theo trình tự học, mỗi bài 3–6 ý chính (items), bao quát đủ các mục tiêu và điều cần nhớ. Số bài theo lượng kiến thức trong nguồn.",
-    "qr": "Dàn ý Tài liệu nhanh: tối đa 3 bài (sections), mỗi bài 2–4 ý chính (items).",
-    "deck": "Dàn ý Bộ slide: 6–9 tiêu đề slide, slide đầu là bìa, slide cuối là việc cần làm.",
-    "video": "Dàn ý video 5–8 phút: 4–6 chương.",
-    "scenario": 'Dàn ý Tình huống: nhân vật AI đóng (character dạng "Tên · vai trò"), vai người học, bối cảnh (situation), 2–3 mục tiêu cho từng cảnh.',
-}
+OUTLINE_HINT = "Dàn ý cả khóa: 3–8 bài học (sections) theo trình tự học, mỗi bài 3–6 ý chính (items), bao quát đủ các mục tiêu và điều cần nhớ. Số bài theo lượng kiến thức trong nguồn."
 
 
-def draft_outline(org_id: str, type_: str, kit: KitBrief, item: dict, hits: list[Hit]) -> dict:
+def draft_outline(org_id: str, kit: KitBrief, hits: list[Hit]) -> dict:
     return ai_json(
-        org_id=org_id, feature=f"outline_{type_}", schema=S.OUTLINE_SCHEMAS[type_],
-        system=f"{RULES}\nNhiệm vụ: lập dàn ý cho một tài liệu trong khóa học. {OUTLINE_HINT[type_]} Chỉ đưa các ý có căn cứ trong nguồn; nếu nguồn ít thì dàn ý ngắn lại.",
-        input=f"{brief_text(kit)}\n\nTài liệu cần lập dàn ý: {item['title']}\nMục đích: {item['summary']}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
-        mock=lambda: _mock_outline(type_, kit),
+        org_id=org_id, feature="outline_course", schema=S.SectionsOutline,
+        system=f"{RULES}\nNhiệm vụ: lập dàn ý các bài học của khóa. {OUTLINE_HINT} Chỉ đưa các ý có căn cứ trong nguồn; nếu nguồn ít thì dàn ý ngắn lại.",
+        input=f"{brief_text(kit)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
+        mock=lambda: {"sections": [{"t": t, "items": ["Khái niệm chính", "Ví dụ thực tế", "Điều cần lưu ý"]}
+                                   for t in ["Tổng quan và khái niệm", "Các bước thực hiện", "Ví dụ thực tế", "Lỗi hay gặp và cách tránh"]]},
     )
 
 
-def _mock_outline(type_: str, kit: KitBrief) -> dict:
-    if type_ == "course":
-        return {"sections": [{"t": t, "items": ["Khái niệm chính", "Ví dụ thực tế", "Điều cần lưu ý"]} for t in ["Tổng quan và khái niệm", "Các bước thực hiện", "Ví dụ thực tế", "Lỗi hay gặp và cách tránh"]]}
-    if type_ == "qr":
-        return {"sections": [{"t": t, "items": ["Khái niệm chính", "Ví dụ thực tế"]} for t in ["Tổng quan", "Các bước thực hiện", "Lỗi hay gặp"]]}
-    if type_ == "deck":
-        return {"slides": [kit.title, "Vì sao cần học", "Nội dung chính", "Ví dụ", "Việc cần làm"]}
-    if type_ == "video":
-        return {"chapters": ["Mở đầu", "Nội dung chính", "Ví dụ", "Tóm tắt"]}
-    return {"character": "Chị Lan · Trưởng nhóm", "learner": "Nhân viên mới", "situation": "Trưởng nhóm hỏi người học cách xử lý một việc thường gặp.", "goals": ["Chọn cách làm đúng", "Giải thích được lý do"]}
+def item_context(item: dict) -> str:
+    """Item cần soạn và các item khác trong cùng bài (để nối tiếp, bổ trợ chứ không lặp lại)"""
+    points = "\n".join(f"  - {x}" for x in item.get("points") or [])
+    others = "\n".join(f"  - {x}" for x in item.get("siblings") or [])
+    return (f"Bài học: {item.get('lesson') or item['title']}\nItem cần soạn: {item['title']}\nMục đích của item: {item['summary'] or item['title']}"
+            + (f"\nÝ chính item cần dạy:\n{points}" if points else "")
+            + (f"\nCác item khác trong bài (người học cũng học các item này; nối tiếp hoặc bổ trợ, không viết lại cùng nội dung):\n{others}" if others else ""))
 
 
 # ---------- 3. Nội dung ----------
-LEVEL_KINDS = {
-    1: "mức 1: 4–5 câu trắc nghiệm (mc), 1 câu điền (fill), 1 câu ghép cặp (match) hoặc sắp thứ tự (order)",
-    2: "mức 2: 3–4 câu trắc nghiệm tình huống (mc), 1 câu điền, 1 câu phân loại kéo thả (cat) hoặc sắp thứ tự (order), 1–2 câu tự luận ngắn (essay) có rubric 3 tiêu chí",
-    3: "mức 3: 3 câu trắc nghiệm, 1 câu tự luận tình huống có rubric, 1 bài code JavaScript (code) có hàm solve và 3–4 test",
-}
-TASK = {
-    "reading": "Nhiệm vụ: viết Bài đọc của một bài học theo dàn ý (đúng một lesson). Đây là bản kiến thức đầy đủ của bài để chuyên gia duyệt; slide, video, tình huống trong bài sẽ soạn từ bài đọc này, nên viết đủ ý, chính xác, có ví dụ. Không viết câu hỏi kiểm tra (questions là mảng rỗng).",
-    "qr": "Nhiệm vụ: viết Tài liệu nhanh theo dàn ý, mỗi bài (lesson) ứng với một mục dàn ý, và bộ câu hỏi kiểm tra.",
-    "lesson": "Nhiệm vụ: viết đúng một bài học (lesson) theo tên bài và yêu cầu. Không viết câu hỏi kiểm tra (questions là mảng rỗng).",
-}
 BLOCK_GUIDE = """Khối (block) dùng được: heading (h + p), para (p), list (intro + items), flash (h, p, cards mặt trước f / mặt sau b), accordion (h, p, accordion các mục t/b), tabs (h, p, accordion: mỗi mục là một tab t/b, hợp khi so sánh các lựa chọn), timeline (h, timeline: mốc d, tiêu đề t, mô tả b; hợp với quy trình theo thời gian hoặc lịch sử), sorting (h, p, groups: hoạt động kéo thả mục vào đúng nhóm), table (head, rows), code (h, code), process (h, steps), kc (câu hỏi nhanh: q, choices, correct là chỉ số), image (img, cap), gap (p: mô tả phần thiếu căn cứ).
-- Mỗi bài 4–7 khối, mở đầu bằng heading, có ít nhất một khối tương tác (flash/accordion/tabs/timeline/sorting/process/table) và kết thúc bằng một kc.
+- 4–8 khối, mở đầu bằng heading, có ít nhất một khối tương tác (flash/accordion/tabs/timeline/sorting/process/table) và kết thúc bằng một kc.
 - Mọi khối nội dung (trừ kc, image, gap) phải có src là mã đoạn nguồn dùng làm căn cứ.
-- Ý trong dàn ý không tìm thấy trong nguồn: viết khối gap nêu rõ thiếu gì."""
+- Ý chính không tìm thấy trong nguồn: viết khối gap nêu rõ thiếu gì."""
 
 
-def draft_qr(org_id: str, kit: KitBrief, item: dict, outline: dict, hits: list[Hit], mode: str = "qr") -> dict:
-    """mode: reading = Bài đọc của một bài (không có câu hỏi), qr = bài kèm câu hỏi, lesson = một bài lẻ thêm vào Bài đọc"""
-    quiz = mode == "qr"
-    quiz_rule = (f"- Câu hỏi kiểm tra: {LEVEL_KINDS.get(kit.level, LEVEL_KINDS[2])}. Mỗi câu có src. Câu mc có 3–4 lựa chọn, đúng một đáp án, mỗi lựa chọn có giải thích fb. "
-                 "Câu code: tests là mảng, args là chuỗi JSON của mảng tham số, expected là chuỗi JSON.") if quiz else ""
-    plan = "\n".join(f"Bài {i + 1}: {s['t']}\n" + "\n".join(f"  - {x}" for x in s["items"]) for i, s in enumerate(outline["sections"]))
-
+def draft_text(org_id: str, kit: KitBrief, item: dict, hits: list[Hit]) -> dict:
+    """Bài đọc: một danh sách khối theo mục đích và ý chính của item (không chia phần bài, không có bộ câu hỏi)"""
     def mock() -> dict:
-        d = _mock_qr(outline, kit, hits)
-        return d if quiz else {**d, "questions": []}
+        src = "S1" if hits else None
+        points = item.get("points") or [item["title"]]
+        return {"img": "office", "blocks": [
+            {**NULL_BLOCK, "t": "heading", "h": item["title"], "p": hits[0].text[:200] if hits else f"Nội dung về {item['title']}.", "src": src},
+            {**NULL_BLOCK, "t": "list", "intro": "Ý chính:", "items": points, "src": src},
+            *([] if hits else [{**NULL_BLOCK, "t": "gap", "p": "Chưa có tài liệu nguồn cho bài này."}]),
+            {**NULL_BLOCK, "t": "kc", "q": f'Ý nào thuộc "{item["title"]}"?', "choices": [points[0], "Không liên quan"], "correct": 0},
+        ]}
 
     return ai_json(
-        org_id=org_id, feature="gen_reading" if mode == "reading" else "gen_qr", schema=S.QrDraft, strong=True,
-        system=f"{RULES}\n{TASK[mode]}\n{BLOCK_GUIDE}\n{quiz_rule}",
-        input=f"{brief_text(kit)}\n\nTài liệu: {item['title']}\nMục đích: {item['summary']}\n\nDàn ý:\n{plan}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn: chỉ dựng khung và gap)'}",
+        org_id=org_id, feature="gen_text", schema=S.TextDraft, strong=True,
+        system=f"{RULES}\nNhiệm vụ: viết một Bài đọc (Learning Item dạng văn bản) đúng mục đích của item, đủ ý, chính xác, có ví dụ. Bài đọc là một chuỗi khối liền mạch, không chia thành nhiều bài.\n{BLOCK_GUIDE}",
+        input=f"{brief_text(kit)}\n\n{item_context(item)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn: chỉ dựng khung và gap)'}",
         mock=mock,
     )
-
-
-def _q(**kw: object) -> dict:
-    return {**NULL_QUESTION, **kw}
-
-
-def _mock_qr(outline: dict, kit: KitBrief, hits: list[Hit]) -> dict:
-    src = "S1" if hits else None
-    lessons = []
-    for s in outline["sections"]:
-        blocks = [
-            {**NULL_BLOCK, "t": "heading", "h": s["t"], "p": hits[0].text[:200] if hits else f"Nội dung về {s['t']}.", "src": src},
-            {**NULL_BLOCK, "t": "list", "intro": "Ý chính:", "items": s["items"], "src": src},
-            *([] if hits else [{**NULL_BLOCK, "t": "gap", "p": "Chưa có tài liệu nguồn cho bài này."}]),
-            {**NULL_BLOCK, "t": "kc", "q": f'Ý nào thuộc bài "{s["t"]}"?', "choices": [s["items"][0] if s["items"] else s["t"], "Không liên quan"], "correct": 0},
-        ]
-        lessons.append({"title": s["t"], "img": "office", "blocks": blocks})
-    questions = [
-        _q(type="match", level=1, q="Ghép mỗi khái niệm với mô tả đúng.", src=src, pairs=[{"l": "Mục tiêu", "r": "Điều người học làm được sau khóa"}, {"l": "Chỉ số", "r": "Cách đo kết quả"}, {"l": "Nguồn", "r": "Tài liệu làm căn cứ"}]),
-        _q(type="order", level=1, q="Sắp xếp các bước học theo đúng thứ tự.", src=src, order=["Đọc tài liệu nhanh", "Xem slide", "Luyện tình huống", "Làm bài kiểm tra"]),
-        _q(type="cat", level=2, q="Kéo mỗi việc vào đúng nhóm.", src=src, groups=[{"name": "Nên làm", "items": ["Kiểm tra nguồn", "Hỏi khi chưa rõ"]}, {"name": "Không nên", "items": ["Đoán khi chưa có căn cứ"]}]),
-        _q(type="mc", level=1, q=f'Mục tiêu chính của khóa "{kit.title}" là gì?', src=src,
-           choices=[{"t": kit.goals[0] if kit.goals else "Nắm nội dung chính", "ok": True, "fb": "Đúng."}, {"t": "Không có mục tiêu", "ok": False, "fb": "Xem lại phần mục tiêu."}]),
-        _q(type="essay", level=2, q="Trình bày cách bạn áp dụng nội dung khóa vào công việc.", src=src, rubric=["Nêu đúng khái niệm chính", "Có ví dụ cụ thể", "Nêu được lỗi cần tránh"]),
-        _q(type="code", level=3, q="Viết hàm solve(a, b) trả về tổng hai số.", starter="function solve(a, b) {\n  \n}",
-           tests=[{"name": "Cộng hai số dương", "args": "[1, 2]", "expected": "3"}, {"name": "Có số âm", "args": "[-1, 5]", "expected": "4"}]),
-    ]
-    return {"lessons": lessons, "questions": questions}
 
 
 SLIDE_NULLS = {"sub": None, "items": None, "cols": None, "head": None, "rows": None, "stats": None, "quote": None, "by": None}
@@ -190,7 +146,7 @@ def draft_deck(org_id: str, kit: KitBrief, item: dict, titles: list[str], hits: 
 Nhiệm vụ: viết {'kịch bản video dạng slide + lời đọc' if for_video else 'bộ slide'} theo danh sách tiêu đề. Mỗi slide ngắn gọn (≤ 5 ý, mỗi ý ≤ 12 từ). Slide đầu layout cover.
 Chọn layout hợp nội dung: bullets, steps (quy trình), two (so sánh hai cột), table, stat (số liệu có trong nguồn), quote.
 notes: lời đọc tự nhiên {'3–5 câu, đây là lời đọc của giọng AI' if for_video else '2–4 câu'}. Mỗi slide nội dung có src.""",
-        input=f"{brief_text(kit)}\n\nTài liệu: {item['title']}\nMục đích: {item['summary']}\n\nTiêu đề các slide:\n{titles_text}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
+        input=f"{brief_text(kit)}\n\n{item_context(item)}\n\nTiêu đề các slide:\n{titles_text}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
         mock=mock,
     )
 
@@ -211,12 +167,12 @@ def draft_scenario(org_id: str, kit: KitBrief, item: dict, o: dict, hits: list[H
     return ai_json(
         org_id=org_id, feature="gen_scenario", schema=S.ScenarioDraft,
         system=f"{RULES}\nNhiệm vụ: viết tình huống hội thoại luyện tập. Mỗi cảnh ứng với một mục tiêu: nhân vật nói một câu (line), người học chọn 1 trong 3 lựa chọn (1 good: tốt nhất, 1 neutral: chấp nhận được nhưng chưa tối ưu, 1 bad: sai hoặc rủi ro), nhân vật đáp lại (reply) giải thích hệ quả dựa trên nguồn. Lời thoại tự nhiên như chat công việc.",
-        input=f"{brief_text(kit)}\n\nTài liệu: {item['title']}\nNhân vật: {o['character']}\nNgười học đóng vai: {o['learner']}\nBối cảnh: {o['situation']}\nMục tiêu từng cảnh:\n{goals}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
+        input=f"{brief_text(kit)}\n\n{item_context(item)}\nNhân vật: {o['character']}\nNgười học đóng vai: {o['learner']}\nBối cảnh: {o['situation']}\nMục tiêu từng cảnh:\n{goals}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
         mock=mock,
     )
 
 
-# ---------- 4. Gợi ý thêm tài liệu vào kế hoạch ----------
+# ---------- 4. Gợi ý tên và mục đích cho item mới ----------
 def suggest_plan_item(org_id: str, kit: KitBrief, type_: str, instruction: str) -> dict:
     return ai_json(
         org_id=org_id, feature="plan_item", schema=S.PlanItemDraft,

@@ -3,11 +3,11 @@ import re
 
 from sqlalchemy import select
 
+from app.modules.courses.items import TYPE_NAMES
 from app.modules.courses.service import kit_artifacts, kit_lessons
 from app.shared import tables as t
 from app.shared.db import many, one
 
-FORMAT_NAMES = {"qr": "Bài đọc", "exam": "Đề kiểm tra", "deck": "Bộ slide", "scenario": "Tình huống", "video": "Video", "guide": "Hướng dẫn từng bước"}
 _ch = t.source_chunks.c
 
 
@@ -15,13 +15,11 @@ def _cites(a: dict, lesson_no: dict[str, int]) -> list[dict]:
     """Chỗ item trích tài liệu nguồn; "where" bắt đầu bằng số thứ tự bài trong khóa"""
     c = a["content"] or {}
     n = lesson_no.get(a["lessonId"] or "")
-    name = f"Bài {n} · {FORMAT_NAMES.get(a['type'])}" if n else FORMAT_NAMES.get(a["type"])
+    name = f"Bài {n} · {TYPE_NAMES.get(a['type'])}" if n else TYPE_NAMES.get(a["type"])
     out = []
-    lessons = [x for x in c.get("lessons") or [] if x.get("kind") == "lesson"]
-    for lesson in lessons:
-        for b in lesson.get("blocks") or []:
-            if b.get("srcRef"):
-                out.append({"ref": b["srcRef"], "artifactId": a["id"], "lessonId": lesson.get("id"), "where": f"{name} · {b.get('h') or lesson.get('title')}"})
+    for i, b in enumerate(c.get("blocks") or []):
+        if b.get("srcRef"):
+            out.append({"ref": b["srcRef"], "artifactId": a["id"], "blockId": b.get("id"), "where": f"{name} · {b.get('h') or f'khối {i + 1}'}"})
     for i, q in enumerate((c.get("quiz") or {}).get("questions") or []):
         if q.get("srcRef"):
             out.append({"ref": q["srcRef"], "artifactId": a["id"], "where": f"{name} · Câu {i + 1}"})
@@ -60,7 +58,7 @@ def source_changes(kit_id: str) -> list[dict]:
                 continue
             same_section = any(x["section"] == old["section"] for x in new_chunks)
             what = f'Nội dung "{old["section"]}" đã thay đổi trong bản mới' if same_section else f'"{old["section"]}" không còn trong bản mới'
-            parts.append({k_: v for k_, v in {"artifactId": c["artifactId"], "lessonId": c.get("lessonId"), "where": c["where"], "t": c.get("t"), "what": what}.items() if v is not None})
+            parts.append({k_: v for k_, v in {"artifactId": c["artifactId"], "blockId": c.get("blockId"), "where": c["where"], "t": c.get("t"), "what": what}.items() if v is not None})
         if parts:
             result.append({"sourceId": s["id"], "sourceName": s["name"], "from": min(c["ref"].get("version") or 0 for c in mine), "to": s["version"], "parts": parts})
     return result

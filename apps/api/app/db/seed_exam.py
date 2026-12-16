@@ -50,7 +50,7 @@ CONTENT = {
 
 def seed_exam(org_id: str, kit_id: str, img: str, author_id: str, lesson_id: str | None = None) -> str:
     """Thêm đề mẫu (đã xuất bản) vào khóa An toàn thông tin"""
-    exam = one(t.artifacts.insert().values(orgId=org_id, kitId=kit_id, lessonId=lesson_id, ord=1, type="exam", title=EXAM_TITLE, summary=SUMMARY, content=CONTENT, status="published", publishedVersion=1, img=img)
+    exam = one(t.artifacts.insert().values(orgId=org_id, kitId=kit_id, lessonId=lesson_id, ord=1, type="exam", role="final_assessment", title=EXAM_TITLE, summary=SUMMARY, content=CONTENT, status="published", publishedVersion=1, img=img)
                .returning(t.artifacts.c.id))
     db().execute(t.artifact_versions.insert().values(artifactId=exam["id"], version=1, title=EXAM_TITLE, summary=SUMMARY, content=CONTENT, publishedBy=author_id, note="Bản đầu"))
     return exam["id"]

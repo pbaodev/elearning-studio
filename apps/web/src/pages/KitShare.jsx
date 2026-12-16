@@ -1,9 +1,9 @@
 // Xuất khóa học: xuất bản cả khóa, gói SCORM 1.2, đề kiểm tra kèm đáp án (QTI 2.1); tạo đề kiểm tra riêng.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, AlertTriangle, Sparkles, PackageOpen, Download, Send, RotateCcw, Clock } from 'lucide-react'
 import { useStore } from '../store'
-import { FORMATS, DEFAULT_MATRIX } from '../data'
+import { FORMATS, DEFAULT_MATRIX, ROLES, rolesFor } from '../data'
 import { Modal, Spinner, FormatGlyph } from '../ui'
 import { MatrixEditor, matrixOk } from './QuizSheet'
 import { get, post } from '../api'
@@ -183,7 +183,8 @@ function LmsSend({ kit }) {
  * Tạo đề kiểm tra: AI soạn ngân hàng câu theo ma trận đề (dạng câu × độ khó × số câu).
  * Có kit: ra đề từ nội dung đã chốt của khóa đó. Không có kit (Kho đề): chọn một khóa học, hoặc chọn thẳng tài liệu nguồn.
  */
-export function ExamCreateModal({ open, onClose, kit, onCreated }) {
+/** Tạo Quiz: trong một bài (lesson: Kiểm tra nhanh / Kiểm tra cuối bài), ở bài Đánh giá cuối khóa, hoặc đề đứng riêng trong Kho đề */
+export function ExamCreateModal({ open, onClose, kit, lesson, onCreated }) {
   const { say } = useStore()
   const [from, setFrom] = useState('kit')
   const [kitId, setKitId] = useState('')
@@ -193,7 +194,12 @@ export function ExamCreateModal({ open, onClose, kit, onCreated }) {
   // khóa có thể ra đề: khóa học thật (không phải đề trong Kho đề)
   const ready = (kits.data ?? []).filter((k) => !k.bank)
   const chosen = kit ?? ready.find((k) => k.id === kitId)
+  const inLesson = !!lesson && lesson.kind !== 'assessment'
+  const roles = rolesFor('exam', lesson?.kind ?? 'assessment')
   const [o, setO] = useState(() => ({ title: '', focus: '', matrix: DEFAULT_MATRIX, reserve: 2, mode: 'official', minutes: 30, passScore: 80, attempts: 2 }))
+  const [role, setRole] = useState(roles[0])
+  // Quiz trong bài mặc định luyện tập (vào gói SCORM); Đánh giá cuối khóa mặc định thi chính thức (xuất QTI)
+  useEffect(() => { if (open) { setRole(rolesFor('exam', lesson?.kind ?? 'assessment')[inLesson ? 1 : 0]); setO((x) => ({ ...x, mode: inLesson ? 'practice' : 'official' })) } }, [open, lesson?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false)
   const set = (k, v) => setO((x) => ({ ...x, [k]: v }))
   const perExam = o.matrix.reduce((n, c) => n + c.count, 0)
@@ -205,16 +211,19 @@ export function ExamCreateModal({ open, onClose, kit, onCreated }) {
     setBusy(true)
     const spec = o
     try {
-      const r = await post('/exams', bySources ? { ...spec, from: 'sources', sourceIds } : { ...spec, from: 'kit', kitId: kit?.id ?? kitId })
-      say('AI đang soạn đề kiểm tra'); onCreated(r); onClose()
+      const place = lesson ? { lessonId: lesson.id, role } : {}
+      const r = await post('/exams', bySources ? { ...spec, from: 'sources', sourceIds } : { ...spec, from: 'kit', kitId: kit?.id ?? kitId, ...place })
+      say('AI đang soạn Quiz'); onCreated(r); onClose()
     } catch (e) { say(e.message) } finally { setBusy(false) }
   }
   const num = (k, l, u, min, max) => <label className="text-[14px]"><div className="mb-1 font-medium">{l}</div><div className="flex items-center gap-2"><input type="number" min={min} max={max} className="field py-1.5 text-right" value={o[k]} onChange={(e) => set(k, Math.max(min, Math.min(max, +e.target.value || min)))} /><span className="w-10 text-neutral-500">{u}</span></div></label>
   const ground = kit ? 'nội dung đã chốt của khóa' : bySources ? 'tài liệu nguồn bạn chọn' : 'nội dung đã chốt của khóa học bạn chọn'
   return (
-    <Modal open={open} onClose={onClose} w={680} title="Tạo đề kiểm tra" sub={`AI soạn ngân hàng câu hỏi từ ${ground}, mỗi câu gắn nguồn. Ma trận đề quyết định mỗi lượt thi có bao nhiêu câu của từng dạng ở từng độ khó. Bạn duyệt từng câu rồi xuất đề kèm đáp án (QTI 2.1) cho LMS công ty.`}
+    <Modal open={open} onClose={onClose} w={680} title={lesson ? `Tạo Quiz · ${lesson.title}` : 'Tạo Quiz'} sub={`AI soạn ngân hàng câu hỏi từ ${ground}, mỗi câu gắn nguồn. Ma trận đề quyết định mỗi lượt thi có bao nhiêu câu của từng dạng ở từng độ khó. Bạn duyệt từng câu rồi xuất đề kèm đáp án (QTI 2.1) cho LMS công ty.`}
       footer={<button className="btn-dark h-10" disabled={busy || !canRun} onClick={run}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={16} />Soạn {total} câu</>}</button>}>
       <div className="space-y-4 text-[14px]">
+        {lesson && <div><div className="mb-1 font-medium">Mục đích</div>
+          <div className="grid grid-cols-2 gap-2">{roles.map((k) => <button key={k} type="button" onClick={() => setRole(k)} className={`rounded-xl border px-3 py-2.5 text-left ${role === k ? 'border-ink bg-neutral-50' : 'border-line hover:bg-neutral-50'}`}><div className="font-semibold">{ROLES[k].name}</div><div className="text-[12px] text-neutral-600">{ROLES[k].desc}</div></button>)}</div></div>}
         {!kit && <div>
           <div className="mb-1 font-medium">Ra đề từ</div>
           <div className="grid grid-cols-2 gap-2">{[['kit', 'Khóa học có sẵn', 'Dùng nội dung đã chốt'], ['sources', 'Tài liệu nguồn', 'Đề đứng riêng, không thuộc khóa nào']].map(([k, t, d]) => (
@@ -242,6 +251,7 @@ export function ExamCreateModal({ open, onClose, kit, onCreated }) {
           </select>
           {tooMany && <p className="mt-1 text-[12px] text-red-700">Mỗi đề tối đa 50 câu, ngân hàng tối đa 100 câu. Giảm số câu hoặc số câu dự phòng.</p>}
         </label>
+        <div><div className="mb-1 font-medium">Loại bài</div><div className="flex w-fit rounded-lg bg-neutral-100 p-1">{[['practice', 'Luyện tập (vào gói SCORM)'], ['official', 'Thi chính thức (xuất QTI)']].map(([k, l]) => <button key={k} type="button" onClick={() => set('mode', k)} className={`rounded-md px-3 py-1.5 ${o.mode === k ? 'bg-white font-semibold shadow-card' : 'text-neutral-600'}`}>{l}</button>)}</div></div>
         <div className="grid grid-cols-3 gap-3">{num('minutes', 'Thời gian', 'phút', 5, 240)}{num('passScore', 'Điểm đạt', '%', 1, 100)}{num('attempts', 'Số lượt thi', 'lượt', 1, 10)}</div>
         <label className="block"><div className="mb-1 font-medium">Trọng tâm (tùy chọn)</div><input className="field py-2" value={o.focus} maxLength={500} onChange={(e) => set('focus', e.target.value)} placeholder="Ví dụ: chọn kiến trúc phù hợp cho từng tình huống" /></label>
       </div>

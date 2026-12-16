@@ -17,8 +17,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 EMBED_DIM = 1536
 ROLES = ("admin", "author", "reviewer")
-# Loại Learning Item. Tên lưu trữ giữ như cũ: qr = Bài đọc (Reading), deck = Slide, exam = Đề kiểm tra (Assessment)
-ARTIFACT_TYPES = ("qr", "deck", "scenario", "video", "guide", "exam")
+# Loại Learning Item, schema nội dung từng loại ở app/modules/courses/items.py.
+# text = Bài đọc, deck = Slide, guide = Thực hành, exam = Quiz
+ARTIFACT_TYPES = ("text", "deck", "scenario", "video", "guide", "exam")
 LESSON_KINDS = ("lesson", "assessment")
 REVIEW_STATUS = ("pending", "approved", "changes")
 
@@ -137,13 +138,14 @@ lessons = Table(
     Column("kind", Text, nullable=False, server_default=text("'lesson'")),
     Column("title", Text, nullable=False),
     Column("summary", Text, nullable=False, server_default=text("''")),
-    # mục tiêu học của bài (chuỗi); Phase 4 tách bảng khi câu hỏi cần gắn với từng mục tiêu
+    # mục tiêu học của bài: [{id, text}]; item tham chiếu bằng id (artifacts.objective_ids)
     Column("objectives", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     _ts("created_at", "createdAt"),
     _ts("updated_at", "updatedAt"),
 )
 
-# Learning Item: một định dạng trong một bài. lessonId trống: đề trong Kho đề (khóa ẩn)
+# Learning Item: một đơn vị nội dung / hoạt động học trong một bài. lessonId trống: đề trong Kho đề (khóa ẩn).
+# summary là mục đích (purpose) của item; role là mục đích sư phạm (items.ITEM_ROLES), khác với định dạng (type)
 artifacts = Table(
     "artifacts", meta, _id(),
     _fk("org_id", "orgId", "orgs.id", nullable=False),
@@ -157,6 +159,14 @@ artifacts = Table(
     Column("status", Text, nullable=False, server_default=text("'draft'")),
     Column("published_version", Integer, key="publishedVersion"),
     Column("img", Text, nullable=False, server_default=text("'server'")),
+    Column("role", Text),
+    Column("required", Boolean, nullable=False, server_default=text("true")),
+    # id mục tiêu của bài (lessons.objectives) mà item phục vụ
+    Column("objective_ids", JSONB, key="objectiveIds", nullable=False, server_default=text("'[]'::jsonb")),
+    # đoạn kiến thức item dựa vào: [{sourceId, chunkId, section, version}]; Phase 3 thay bằng nút Knowledge Map
+    Column("knowledge_refs", JSONB, key="knowledgeRefs", nullable=False, server_default=text("'[]'::jsonb")),
+    # thời lượng người soạn đặt; trống thì ước lượng từ nội dung
+    Column("duration_minutes", Integer, key="durationMinutes"),
     _ts("created_at", "createdAt"),
     _ts("updated_at", "updatedAt"),
 )
@@ -176,13 +186,15 @@ artifact_versions = Table(
     PrimaryKeyConstraint("artifactId", "version"),
 )
 
-# Phiên bản cả khóa: ghim phiên bản đã xuất bản của từng item { itemId: version } để xuất gói đúng một bộ
+# Phiên bản cả khóa: ảnh chụp cấu trúc khóa (bài, thứ tự bài, item, thứ tự item, phiên bản nội dung của từng item)
+# và các thay đổi so với phiên bản trước (releases.py)
 course_releases = Table(
     "course_releases", meta, _id(),
     _fk("org_id", "orgId", "orgs.id", nullable=False),
     _fk("kit_id", "kitId", "kits.id", nullable=False, ondelete="CASCADE"),
     Column("version", Integer, nullable=False),
-    Column("items", JSONB, nullable=False),
+    Column("snapshot", JSONB, nullable=False),
+    Column("changes", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("note", Text, nullable=False, server_default=text("''")),
     _fk("created_by", "createdBy", "users.id"),
     _ts("created_at", "createdAt"),
@@ -286,6 +298,8 @@ lms_exports = Table(
     Column("kind", Text, nullable=False),
     Column("title", Text, nullable=False),
     Column("versions", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    # gói SCORM: cấu trúc khóa đã ghim lúc gửi (gửi lại dùng đúng cấu trúc này)
+    Column("snapshot", JSONB),
     Column("status", Text, nullable=False, server_default=text("'queued'")),
     Column("remote_id", Text, key="remoteId"),
     Column("error", Text),

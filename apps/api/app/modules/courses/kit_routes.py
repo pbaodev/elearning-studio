@@ -1,4 +1,4 @@
-"""Khóa học: tạo từ mục tiêu, chi tiết, dàn ý (các bài học), soạn Bài đọc của từng bài."""
+"""Khóa học: tạo từ mục tiêu, chi tiết, dàn ý (các bài học), tạo bài và Learning Item của từng bài."""
 from typing import Annotated, Literal
 
 from fastapi import Depends
@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select, update
 
 from app.modules.courses.drafts import suggest_plan_item
+from app.modules.courses.items import TYPE_NAMES
 from app.modules.courses.lessons import create_lesson
 from app.modules.courses.schemas import GenType
 from app.modules.courses.service import brief_of, create_artifact, get_kit, kit_dto, list_kits, patch_kit
@@ -29,9 +30,10 @@ MAX_LESSONS = 12
 
 
 class OutlineSection(BaseModel):
-    """Một bài trong dàn ý: tên bài và các ý chính"""
+    """Một bài trong dàn ý: tên bài, các ý chính, các Learning Item sẽ tạo (mặc định một Bài đọc; Phase 3 để AI chọn định dạng)"""
     t: str = Field(max_length=200)
     items: list[Line] = Field(default_factory=list, max_length=12)
+    formats: list[GenType] = Field(default_factory=lambda: ["text"], min_length=1, max_length=4)
 
 
 class Outline(BaseModel):
@@ -154,7 +156,7 @@ def plan_item(kit_id: str, body: PlanItemRequest, u: Editor) -> dict:
 
 @router.post("/{kit_id}/generate")
 def generate(kit_id: str, u: Editor) -> dict:
-    """Mỗi mục dàn ý thành một bài học; AI viết Bài đọc của từng bài (mỗi bài một job)"""
+    """Mỗi mục dàn ý thành một bài học với các Learning Item đã chọn; AI soạn từng item (mỗi item một job)"""
     k = get_kit(u.org_id, kit_id)
     sections = ((k["details"] or {}).get("outline") or {}).get("sections") or []
     if not sections:
@@ -166,11 +168,14 @@ def generate(kit_id: str, u: Editor) -> dict:
     ids = []
     for sec in sections:
         title = sec["t"].strip() or "Bài học"
-        lesson = create_lesson(k, title, "; ".join(x for x in sec.get("items") or [] if x))
-        plan = {"type": "qr", "title": title, "summary": lesson["summary"], "outline": {"sections": [sec]}}
-        a = create_artifact(k, plan, lesson_id=lesson["id"])
-        enqueue(u.org_id, "artifact.generate", {"artifactId": a["id"]}, u.id)
-        ids.append(a["id"])
+        points = [x for x in sec.get("items") or [] if x]
+        lesson = create_lesson(k, title, "; ".join(points))
+        formats = list(dict.fromkeys(sec.get("formats") or ["text"]))
+        for i, fmt_ in enumerate(formats):
+            plan = {"type": fmt_, "title": title if i == 0 else f"{TYPE_NAMES[fmt_]}: {title}", "summary": lesson["summary"], "points": points}
+            a = create_artifact(k, plan, lesson_id=lesson["id"])
+            enqueue(u.org_id, "artifact.generate", {"artifactId": a["id"]}, u.id)
+            ids.append(a["id"])
     patch_kit(k["id"], {"stage": "ready"})
-    audit(u, "kit.generate", k["id"], {"lessons": len(ids)})
+    audit(u, "kit.generate", k["id"], {"lessons": len(sections), "items": len(ids)})
     return {"artifactIds": ids}

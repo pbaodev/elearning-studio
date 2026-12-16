@@ -38,15 +38,10 @@ def published_content(a: dict, version: int | None = None) -> dict:
 
 
 def learner_view(content: dict) -> dict:
-    """Nội dung người học thấy: bỏ dàn ý, chỗ thiếu căn cứ, mã trích nguồn; đề chỉ còn cấu hình, không lộ câu hỏi và đáp án"""
-    rest = {k: v for k, v in content.items() if k not in ("plan", "quiz")}
-    out = dict(rest)
-    if "lessons" in rest and rest["lessons"] is not None:
-        out["lessons"] = [
-            {**lesson, "blocks": [{k: v for k, v in b.items() if k not in ("srcRef", "nosrc")} for b in lesson.get("blocks") or [] if b.get("t") != "gap"]}
-            if lesson.get("kind") == "lesson" else lesson
-            for lesson in rest["lessons"]
-        ]
+    """Nội dung người học thấy: bỏ dàn ý, chỗ thiếu căn cứ, mã trích nguồn; Quiz chỉ còn cấu hình, không lộ câu hỏi và đáp án"""
+    out = {k: v for k, v in content.items() if k not in ("plan", "quiz")}
+    if out.get("blocks") is not None:
+        out["blocks"] = [{k: v for k, v in b.items() if k not in ("srcRef", "nosrc")} for b in out["blocks"] if b.get("t") != "gap"]
     quiz = content.get("quiz")
     if quiz:
         approved = sum(1 for q in quiz.get("questions") or [] if q.get("approved"))
@@ -64,6 +59,6 @@ def view(artifact_id: str, u: AuthUser = Depends(current_user)) -> dict:
     k = one(select(t.kits.c.title, t.kits.c.details).where(t.kits.c.id == a["kitId"]))
     return {
         "id": a["id"], "type": a["type"], "img": a["img"], "kitId": a["kitId"], "kitTitle": k["title"] if k else None, "theme": theme_of(k) if k else None,
-        "title": a["title"], "summary": a["summary"], "status": a["status"], "publishedVersion": a["publishedVersion"], "draft": True,
+        "title": a["title"], "summary": a["summary"], "status": a["status"], "publishedVersion": a["publishedVersion"], "draft": True, "role": a["role"],
         **learner_view(c), "questions": (c.get("quiz") or {}).get("questions") or [],
     }

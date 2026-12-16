@@ -1,24 +1,25 @@
-"""API bài học: /api/kits/:id/lessons (tạo, sắp xếp), /api/kits/:id/releases (phiên bản cả khóa), /api/lessons/:id (sửa, xóa, item trong bài)."""
+"""API bài học: /api/kits/:id/lessons (tạo, sắp xếp), /api/kits/:id/releases (phát hành khóa), /api/lessons/:id (sửa, xóa, mục tiêu, item trong bài)."""
 from typing import Annotated
 
 from fastapi import Depends
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.modules.courses.items import QUIZ
 from app.modules.courses.lessons import (
     blank_content,
     create_lesson,
-    create_release,
     delete_lesson,
     get_lesson,
-    list_releases,
     patch_lesson,
     reorder_items,
     reorder_lessons,
 )
-from app.modules.courses.schemas import GenType
+from app.modules.courses.releases import create_release, list_releases
+from app.modules.courses.schemas import GEN_TYPES, ItemRole, ItemType
 from app.modules.courses.service import create_artifact, get_kit
 from app.shared.audit import audit
 from app.shared.auth import AuthUser, require_editor
+from app.shared.errors import bad_request
 from app.shared.http import TxRouter
 from app.shared.jobs import enqueue
 
@@ -30,16 +31,22 @@ Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 MAX_ORDER = 60
 
 
+class Objective(BaseModel):
+    """Mục tiêu của bài; id trống là mục tiêu mới"""
+    id: str | None = Field(None, max_length=40)
+    text: Line
+
+
 class NewLesson(BaseModel):
     title: Title
     summary: str = Field("", max_length=2000)
-    objectives: list[Line] = Field(default_factory=list, max_length=10)
+    objectives: list[Objective] = Field(default_factory=list, max_length=10)
 
 
 class PatchLesson(BaseModel):
     title: Title | None = None
     summary: str | None = Field(None, max_length=2000)
-    objectives: list[Line] | None = Field(None, max_length=10)
+    objectives: list[Objective] | None = Field(None, max_length=10)
 
 
 class Order(BaseModel):
@@ -47,10 +54,13 @@ class Order(BaseModel):
 
 
 class NewItem(BaseModel):
-    type: GenType
+    type: ItemType
     title: Title
+    # mục đích của item
     summary: str = Field("", max_length=2000)
-    # true: AI soạn từ Bài đọc của bài (chạy nền); false: item trống để tự soạn
+    role: ItemRole | None = None
+    required: bool = True
+    # true: AI soạn từ tài liệu nguồn theo mục đích của item (chạy nền); false: item trống để tự soạn
     ai: bool = False
 
 
@@ -60,7 +70,7 @@ class Release(BaseModel):
 
 @kit_router.post("/{kit_id}/lessons")
 def add_lesson(kit_id: str, body: NewLesson, u: Editor) -> dict:
-    lesson = create_lesson(get_kit(u.org_id, kit_id), body.title, body.summary, objectives=body.objectives)
+    lesson = create_lesson(get_kit(u.org_id, kit_id), body.title, body.summary, objectives=[o.model_dump() for o in body.objectives])
     audit(u, "lesson.create", lesson["id"])
     return lesson
 
@@ -78,13 +88,14 @@ def releases(kit_id: str, u: Editor) -> list[dict]:
 
 @kit_router.post("/{kit_id}/releases")
 def release(kit_id: str, body: Release, u: Editor) -> dict:
-    """Phát hành khóa: xuất bản các item sẵn sàng và ghim một bộ phiên bản cho cả khóa"""
+    """Phát hành khóa: xuất bản các item sẵn sàng và chụp cấu trúc khóa (bài, thứ tự, item, phiên bản nội dung)"""
     return create_release(u, get_kit(u.org_id, kit_id), body.note)
 
 
 @router.patch("/{lesson_id}")
 def edit_lesson(lesson_id: str, body: PatchLesson, u: Editor) -> dict:
-    return patch_lesson(get_lesson(u.org_id, lesson_id), body.model_dump(exclude_none=True))
+    return patch_lesson(get_lesson(u.org_id, lesson_id), body.model_dump(exclude_none=True, exclude={"objectives"}) | (
+        {"objectives": [o.model_dump() for o in body.objectives]} if body.objectives is not None else {}))
 
 
 @router.delete("/{lesson_id}")
@@ -99,10 +110,12 @@ def add_item(lesson_id: str, body: NewItem, u: Editor) -> dict:
     k = get_kit(u.org_id, lesson["kitId"])
     plan = {"type": body.type, "title": body.title, "summary": body.summary}
     if not body.ai:
-        a = create_artifact(k, plan, "draft", blank_content(body.type, body.title), lesson["id"])
+        a = create_artifact(k, plan, "draft", blank_content(body.type, body.title, k), lesson["id"], body.role, body.required)
         audit(u, "item.create", a["id"], {"ai": False})
         return {"id": a["id"]}
-    a = create_artifact(k, plan, lesson_id=lesson["id"])
+    if body.type not in GEN_TYPES:
+        raise bad_request("Quiz soạn theo ma trận đề: dùng Tạo Quiz" if body.type == QUIZ else "AI chưa soạn được loại item này, tạo item trống để tự soạn")
+    a = create_artifact(k, plan, lesson_id=lesson["id"], role=body.role, required=body.required)
     job = enqueue(u.org_id, "artifact.generate", {"artifactId": a["id"]}, u.id)
     audit(u, "item.create", a["id"], {"ai": True})
     return {"id": a["id"], "jobId": job["id"]}

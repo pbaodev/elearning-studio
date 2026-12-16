@@ -16,10 +16,11 @@ def _words(text: str) -> int:
     return len(text.split())
 
 
-def _reading(content: dict) -> float:
-    words = sum(_words(block_text(b)) for x in content.get("lessons") or [] if x.get("kind") == "lesson" for b in x.get("blocks") or [])
-    quiz = len((content.get("quiz") or {}).get("questions") or []) and min(len(content["quiz"]["questions"]), (content["quiz"].get("pick") or 10))
-    return words / READING_WPM + quiz * MINUTES_PER_QUESTION
+def _text(content: dict) -> float:
+    blocks = content.get("blocks") or []
+    words = sum(_words(block_text(b)) for b in blocks)
+    checks = sum(1 for b in blocks if b.get("t") == "kc")
+    return words / READING_WPM + checks * MINUTES_PER_QUESTION
 
 
 def _slides(content: dict) -> float:
@@ -42,7 +43,7 @@ def _exam(content: dict) -> float:
 
 
 ESTIMATORS = {
-    "qr": _reading,
+    "text": _text,
     "deck": _slides,
     "video": _video,
     "exam": _exam,
@@ -52,6 +53,7 @@ ESTIMATORS = {
 
 
 def estimate_minutes(item_type: str, content: dict | None) -> int:
+    """Thời lượng ước lượng; người soạn đặt thời lượng riêng ở artifacts.duration_minutes"""
     fn = ESTIMATORS.get(item_type)
     raw = fn(content or {}) if fn else 0
     return max(MIN_MINUTES, math.ceil(raw - 1e-9))

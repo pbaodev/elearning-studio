@@ -1,4 +1,5 @@
-"""Đề kiểm tra: AI soạn ngân hàng câu theo ma trận đề (dạng câu × độ khó × số câu), người soạn duyệt từng câu."""
+"""Quiz (Kiểm tra nhanh, Kiểm tra cuối bài, Đánh giá cuối khóa, đề trong Kho đề): AI soạn ngân hàng câu theo ma trận đề
+(dạng câu × độ khó × số câu), người soạn duyệt từng câu."""
 import math
 from typing import Annotated, Literal
 
@@ -7,8 +8,9 @@ from sqlalchemy import select
 
 from app.modules.courses.ai_edit import generate_questions
 from app.modules.courses.content import js_round
+from app.modules.courses.items import FINAL_ASSESSMENT
 from app.modules.courses.jobs import mark_failed_if_final
-from app.modules.courses.knowledge import course_hits
+from app.modules.courses.knowledge import course_knowledge, lesson_knowledge
 from app.modules.courses.schemas import QuestionType
 from app.modules.courses.service import get_kit, is_bank, set_artifact
 from app.modules.exams.matrix import DIFF_NAME, TYPE_NAME
@@ -108,6 +110,15 @@ def build_exam(k: dict, spec: ExamSpec, ctx: JobCtx, hits: list[Hit] | None = No
     }}
 
 
+def quiz_knowledge(k: dict, a: dict) -> list[Hit] | None:
+    """Căn cứ ra câu: Đánh giá cuối khóa dùng kiến thức đã dạy trong cả khóa, Quiz trong bài dùng kiến thức của bài,
+    đề trong Kho đề (hoặc khóa / bài chưa có nội dung) tìm trong tài liệu nguồn"""
+    if is_bank(k) or not a["lessonId"]:
+        return None
+    hits = course_knowledge(k["id"]) if a["role"] == FINAL_ASSESSMENT else lesson_knowledge(a["lessonId"])
+    return hits or None
+
+
 @define_job("exam.generate")
 def generate_exam(ctx: JobCtx) -> dict | None:
     a = one(select(t.artifacts).where(t.artifacts.c.id == str(ctx.payload["artifactId"])))
@@ -115,10 +126,8 @@ def generate_exam(ctx: JobCtx) -> dict | None:
         return None
     plan = (a["content"] or {}).get("plan") or {}
     try:
-        # đề của khóa: ra đề từ Bài đọc của cả khóa (chưa có thì từ tài liệu nguồn); đề trong kho đề tạo từ tài liệu: từ tài liệu nguồn
         k = get_kit(a["orgId"], a["kitId"])
-        hits = None if is_bank(k) else course_hits(k["id"]) or None
-        content = build_exam(k, ExamSpec.model_validate(plan.get("outline") or {}), ctx, hits)
+        content = build_exam(k, ExamSpec.model_validate(plan.get("outline") or {}), ctx, quiz_knowledge(k, a))
         set_artifact(a["id"], content={**content, "plan": plan}, status="published" if a["publishedVersion"] else "draft")
         return {"artifactId": a["id"]}
     except Exception:

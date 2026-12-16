@@ -33,11 +33,14 @@ export function ReviewBadge({ review }) {
   return <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[12px] font-medium text-emerald-800">Đã duyệt · {review.total} người</span>
 }
 
-/** Các vị trí góp ý được trong một tài liệu: bài, slide, cảnh, chương, bước, câu hỏi */
+/** Nhãn của một khối Bài đọc khi góp ý: tiêu đề khối, hoặc vài chữ đầu */
+const blockLabel = (b, i) => `Khối ${i + 1}: ${String(b.h || b.q || b.p || b.intro || b.cap || b.t).replace(/<[^>]+>/g, '').slice(0, 60)}`
+
+/** Các vị trí góp ý được trong một item: khối, slide, cảnh, chương, bước, câu hỏi */
 export function anchorsOf(v) {
   if (!v) return []
   const out = []
-  ;(v.lessons ?? []).filter((l) => l.kind === 'lesson').forEach((l, i) => out.push({ key: `lesson:${l.id}`, label: `Bài ${i + 1}: ${l.title}` }))
+  ;(v.blocks ?? []).forEach((b, i) => out.push({ key: `block:${b.id}`, label: blockLabel(b, i) }))
   ;(v.slides ?? []).forEach((s, i) => out.push({ key: `slide:${s.id ?? i}`, label: `Slide ${i + 1}: ${s.title ?? ''}`.trim() }))
   if (!v.slides?.length) (v.chapters ?? []).forEach((c) => out.push({ key: `t:${c.t}`, label: `Chương ${Math.floor(c.t / 60)}:${String(c.t % 60).padStart(2, '0')}: ${c.title}` }))
   ;(v.scenes ?? []).forEach((s, i) => out.push({ key: `scene:${s.id}`, label: `Cảnh ${i + 1}${s.goal ? `: ${s.goal}` : ''}` }))
@@ -46,8 +49,8 @@ export function anchorsOf(v) {
   return out
 }
 
-/** Mở trình soạn đúng chỗ được góp ý (bài trong Tài liệu nhanh), các dạng khác mở đầu tài liệu */
-const editUrl = (c) => `/edit/${c.artifactId}${c.anchor?.key?.startsWith('lesson:') ? `?lesson=${c.anchor.key.slice(7)}` : ''}`
+/** Mở trình soạn đúng chỗ được góp ý (khối của Bài đọc), các dạng khác mở đầu item */
+const editUrl = (c) => `/edit/${c.artifactId}${c.anchor?.key?.startsWith('block:') ? `?b=${c.anchor.key.slice(6)}` : ''}`
 
 function Who({ u, size = 26 }) { return <Avatar text={initials(u.name)} size={size} color={u.color} /> }
 

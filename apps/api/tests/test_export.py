@@ -78,3 +78,34 @@ def test_scorm_items_follow_lesson_order(ctx, player):
     expected = [i["id"] for x in k["lessons"] for i in x["items"] if i["publishedVersion"] and i["type"] != "exam"]
     course = json.loads(unzip(ctx.author("GET", f"/api/kits/{k['id']}/export/scorm").body)["course.js"].decode().removeprefix("window.COURSE = ").rstrip().rstrip(";"))
     assert [x["id"] for x in course["items"]] == expected and expected
+
+
+def _course(res) -> dict:  # noqa: ANN001
+    return json.loads(unzip(res.body)["course.js"].decode().removeprefix("window.COURSE = ").rstrip().rstrip(";"))
+
+
+def test_scorm_groups_items_by_lesson_and_grades_lesson_quiz(ctx, player):
+    k = ctx.author("GET", f"/api/kits/{kit_by(ctx.author, 'Phản hồi')['id']}").body
+    course = _course(ctx.author("GET", f"/api/kits/{k['id']}/export/scorm"))
+    lesson_ids = [x["id"] for x in course["lessons"]]
+    assert lesson_ids and all(x["lessonId"] in lesson_ids for x in course["items"])
+    assert [x["id"] for x in course["lessons"]] == [x["id"] for x in k["lessons"] if x["id"] in {i["lessonId"] for i in course["items"]}]
+    # Lesson Quiz luyện tập vào gói như một item, tính điểm; Bài đọc chứa khối trực tiếp
+    quiz = next(x for x in course["items"] if x["type"] == "exam")
+    assert quiz["role"] == "lesson_quiz" and quiz["offlineQuiz"]["graded"] is True and quiz["offlineQuiz"]["questions"]
+    text = next(x for x in course["items"] if x["type"] == "text")
+    assert text["blocks"] and "lessons" not in text and text["required"] is True
+
+
+def test_release_scorm_rebuilds_the_released_structure(ctx, player):
+    kid = kit_by(ctx.author, "Phản hồi")["id"]
+    rel = ctx.author("POST", f"/api/kits/{kid}/releases", {"note": "Phát hành"}).body["release"]
+    k = ctx.author("GET", f"/api/kits/{kid}").body
+    # sau khi phát hành, đổi thứ tự bài: gói của release vẫn theo thứ tự lúc phát hành
+    order = [x["id"] for x in k["lessons"] if x["kind"] == "lesson"]
+    assert ctx.author("POST", f"/api/kits/{kid}/lessons/order", {"ids": order[::-1]}).status == 200
+    res = ctx.author("GET", f"/api/kits/{kid}/releases/{rel['version']}/scorm")
+    assert res.status == 200
+    released = [x["id"] for x in rel["snapshot"]["lessons"] if x["items"]]
+    assert [x["id"] for x in _course(res)["lessons"]] == released
+    assert ctx.author("GET", f"/api/kits/{kid}/releases/99/scorm").status == 404

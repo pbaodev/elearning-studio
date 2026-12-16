@@ -7,8 +7,11 @@ IMAGES = ("server", "rack", "desk", "person", "screen", "office", "meeting", "te
           "handshake", "teamwork", "terminal", "devscreen", "nodes", "ai", "ml", "servers", "setup", "devs", "shop", "notes", "writing", "welcome", "workshop", "warehouse")
 ImageKey = Literal["server", "rack", "desk", "person", "screen", "office", "meeting", "team", "cyber", "lock", "mobile", "dash", "charts", "code", "plan", "support",
                    "handshake", "teamwork", "terminal", "devscreen", "nodes", "ai", "ml", "servers", "setup", "devs", "shop", "notes", "writing", "welcome", "workshop", "warehouse"]
-GEN_TYPES = ("qr", "deck", "scenario", "video")
-GenType = Literal["qr", "deck", "scenario", "video"]
+# Learning Item AI soạn được trong một bài (Quiz soạn theo ma trận đề, app/modules/exams/spec.py)
+GEN_TYPES = ("text", "deck", "scenario", "video")
+GenType = Literal["text", "deck", "scenario", "video"]
+ItemType = Literal["text", "deck", "scenario", "video", "guide", "exam"]
+ItemRole = Literal["instruction", "practice", "reference", "knowledge_check", "lesson_quiz", "final_assessment"]
 # Dạng câu hỏi: một đáp án, nhiều đáp án, đúng/sai, điền chỗ trống, sắp thứ tự, ghép cặp, phân loại, tự luận, bài code
 QUESTION_TYPES = ("mc", "mr", "tf", "fill", "order", "match", "cat", "essay", "code")
 QuestionType = Literal["mc", "mr", "tf", "fill", "order", "match", "cat", "essay", "code"]
@@ -36,22 +39,6 @@ class SectionsOutline(BaseModel):
     sections: list[Section]
 
 
-class DeckOutline(BaseModel):
-    slides: list[str]
-
-
-class VideoOutline(BaseModel):
-    chapters: list[str]
-
-
-class ScenarioOutline(BaseModel):
-    character: str = Field(description="Tên · vai trò")
-    learner: str
-    situation: str
-    goals: list[str]
-
-
-OUTLINE_SCHEMAS: dict[str, type[BaseModel]] = {"course": SectionsOutline, "qr": SectionsOutline, "deck": DeckOutline, "video": VideoOutline, "scenario": ScenarioOutline}
 
 
 class Card(BaseModel):
@@ -129,15 +116,10 @@ class Question(BaseModel):
     src: str | None
 
 
-class Lesson(BaseModel):
-    title: str
+class TextDraft(BaseModel):
+    """Bài đọc: một danh sách khối, không chia phần bài bên trong"""
     img: ImageKey
     blocks: list[Block]
-
-
-class QrDraft(BaseModel):
-    lessons: list[Lesson]
-    questions: list[Question]
 
 
 class Slide(BaseModel):

@@ -1,4 +1,4 @@
-"""Chuyển bản nháp AI sang cấu trúc nội dung của trình soạn (bài, khối, câu hỏi, slide, cảnh)."""
+"""Chuyển bản nháp AI sang nội dung của từng loại Learning Item (khối, câu hỏi, slide, cảnh)."""
 import re
 
 from app.modules.sources.service import Hit
@@ -6,7 +6,6 @@ from app.shared.ids import uid
 
 NEEDS_SRC = {"heading", "para", "list", "flash", "accordion", "tabs", "timeline", "sorting", "table", "code", "process"}
 CHARS_PER_SEC = 14
-DEFAULT_QR_LESSONS = 3
 DEFAULT_PICK = 10
 VOICE = "Giọng đọc AI có sẵn (alloy)"
 
@@ -65,21 +64,24 @@ def question(q: dict, hits: list[Hit]) -> dict:
     })
 
 
-def qr_content(r: dict, kit: dict, hits: list[Hit], has_sources: bool, max_lessons: int = DEFAULT_QR_LESSONS, quiz: bool = True) -> dict:
-    """max_lessons: Tài liệu nhanh tối đa 3 bài; nội dung nhiều hơn. quiz=False: không có bài kiểm tra (nội dung, bài lẻ)"""
-    lessons = [{
-        "id": uid("l"), "kind": "lesson", "title": lesson["title"],
-        "blocks": [{"id": uid("b"), "t": "image", "img": lesson["img"], "cap": lesson["title"]},
-                   *[_block(b, hits, has_sources) for b in lesson["blocks"] if b["t"] != "image"]],
-    } for lesson in r["lessons"][:max_lessons]]
-    if not quiz:
-        return {"lessons": lessons}
-    questions = [question(q, hits) for q in r["questions"]]
-    return {
-        "lessons": [*lessons, {"id": "quiz", "kind": "quiz", "title": "Bài kiểm tra"}],
-        "quiz": {"mode": "practice", "skill": kit["skillId"], "level": kit["level"] or 1, "passScore": 80, "attempts": 3, "minutes": 20, "proctor": False,
-                 "pick": min(DEFAULT_PICK, len(questions)), "questions": questions},
-    }
+def text_content(r: dict, hits: list[Hit], has_sources: bool) -> dict:
+    """Bài đọc: ảnh mở đầu rồi các khối nội dung, mỗi khối có trích nguồn"""
+    return {"blocks": [{"id": uid("b"), "t": "image", "img": r["img"], "cap": ""},
+                       *[_block(b, hits, has_sources) for b in r["blocks"] if b["t"] != "image"]]}
+
+
+def one_block(b: dict, hits: list[Hit], has_sources: bool) -> dict:
+    return _block(b, hits, has_sources)
+
+
+def quiz_questions(questions: list[dict], hits: list[Hit]) -> list[dict]:
+    return [question(q, hits) for q in questions]
+
+
+def quiz_content(kit: dict, questions: list[dict], mode: str = "practice", pick: int | None = None) -> dict:
+    """Quiz: cài đặt bài kiểm tra và ngân hàng câu của nó"""
+    return {"quiz": {"mode": mode, "skill": kit["skillId"], "level": kit["level"] or 1, "passScore": 80, "attempts": 3, "minutes": 20, "proctor": False,
+                     "pick": min(pick or DEFAULT_PICK, len(questions)), "questions": questions}}
 
 
 def _slide(s: dict, hits: list[Hit], **extra: object) -> dict:

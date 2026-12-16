@@ -72,12 +72,12 @@ Người soạn                              Reviewer                      LMS c
 ──────────                              ────────                      ───────────
 Tải tài liệu nguồn
 Nhập mục tiêu → AI soạn chi tiết
-→ dàn ý bài học → AI tạo từng BÀI HỌC kèm Bài đọc (có trích nguồn)
-Course Workspace: thêm Slide, Video, Tình huống vào từng bài (soạn từ Bài đọc của bài),
-  Đề kiểm tra vào bài "Đánh giá cuối khóa"
+→ dàn ý bài học (chọn dạng item cho từng bài) → AI soạn từng item từ tài liệu nguồn (có trích nguồn)
+Course Workspace: Khóa → Bài học → Learning Item (Bài đọc, Slide, Video, Tình huống, Thực hành, Quiz),
+  Quiz kiểm tra nhanh / cuối bài trong từng bài, Đánh giá cuối khóa ở bài cuối
 Mời review ──────────────────────────► Góp ý theo item và vị trí, kết luận
 Sửa theo góp ý ◄──────────────────────
-"Phát hành khóa" (ghim phiên bản v1, v2… của cả khóa)
+"Phát hành khóa" (chụp cấu trúc + phiên bản v1, v2… và ghi thay đổi)
 Xuất bản → Xuất khóa học ─────────────────────────────────────────► Nhập gói SCORM / đề QTI
 ```
 
@@ -86,13 +86,13 @@ Xuất bản → Xuất khóa học ──────────────�
 | Phần | Làm được |
 |---|---|
 | Tài liệu nguồn | Tải PDF, DOCX, TXT, MD rồi tìm theo nghĩa. Tải bản mới thì chỉ ra bài, slide, câu hỏi nào đang trích phần bị đổi |
-| Soạn khóa học | Nhập mục tiêu → AI soạn chi tiết → dàn ý bài học (tối đa 12 bài) → AI tạo từng bài kèm Bài đọc. Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
-| Course Workspace | Cây Khóa → Bài học → Learning Item, kèm số hoạt động và thời lượng ước tính. Thêm, đổi tên, đổi thứ tự, xóa bài và item; thêm Slide, Video, Tình huống (AI soạn từ Bài đọc của bài); Đề kiểm tra nằm ở bài Đánh giá cuối khóa. **Phát hành khóa** xuất bản item sẵn sàng và ghim phiên bản cả khóa |
-| Soạn tại chỗ | Bấm vào chữ là sửa, tự lưu, định dạng chữ, sửa từng khối bằng AI, khôi phục phiên bản cũ. Thêm bài học (bài trống hoặc AI soạn theo tên bài và yêu cầu), đổi thứ tự bài |
+| Soạn khóa học | Nhập mục tiêu → AI soạn chi tiết → dàn ý bài học (tối đa 12 bài, chọn 1–4 dạng item mỗi bài) → AI soạn từng item từ tài liệu nguồn. Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
+| Course Workspace | Cây Khóa → Bài học → Learning Item, kèm số hoạt động và thời lượng. Thêm, đổi tên, đổi thứ tự, xóa bài và item; mục tiêu bài; thêm item AI soạn hoặc item trống; Tạo Quiz (Kiểm tra nhanh, Kiểm tra cuối bài, Đánh giá cuối khóa); thiết lập item (mục đích sư phạm, bắt buộc, mục tiêu phục vụ, thời lượng). Bấm item mở thẳng trình soạn của dạng đó. **Phát hành khóa** chụp cả cấu trúc khóa, ghi thay đổi so với lần trước, tải gói SCORM của từng lần phát hành |
+| Soạn tại chỗ | Bấm vào chữ là sửa, tự lưu, định dạng chữ, sửa từng khối bằng AI, khôi phục phiên bản cũ. Bài đọc là danh sách khối nội dung (thêm khối trống hoặc AI soạn từ tài liệu nguồn), không có cấp bài con bên trong |
 | Slide, video AI | Trình soạn slide (hộp chữ, ảnh, hình khối, xoay, sắp lớp, hoàn tác); slide + lời đọc → giọng AI → MP4 có phụ đề |
 | Câu hỏi | 9 dạng: một đáp án, nhiều đáp án, đúng/sai, điền chỗ trống, sắp thứ tự, ghép cặp, phân loại kéo thả, tự luận có tiêu chí chấm, bài code có test case. Mỗi câu có độ khó Dễ / Trung bình / Khó. Thêm câu theo dạng, hoặc chọn dạng và độ khó muốn AI soạn. Người soạn duyệt từng câu |
 | Kho đề | Thư viện → Kho đề: mọi đề của công ty, ghi rõ ra đề từ khóa nào hay từ tài liệu nào, số câu đã duyệt. Tạo đề theo **ma trận đề** (mỗi dòng: dạng câu, độ khó, số câu trong mỗi lượt thi) và số câu dự phòng; mỗi lượt thi rút ngẫu nhiên đúng số câu của từng ô. Tạo từ khóa học, hoặc thẳng từ tài liệu nguồn (đề đứng riêng, không thành khóa học) |
-| Review | Mời nhiều reviewer cho một khóa, kèm lời nhắn và hạn. Góp ý gắn với tài liệu và vị trí (bài, slide, chương, cảnh, bước, câu hỏi), trả lời trong luồng, đánh dấu đã xử lý / mở lại. Kết luận "Cần sửa" bắt buộc nói rõ cần sửa gì. Gửi lại mở vòng review mới. Thẻ khóa học hiện tình trạng review |
+| Review | Mời nhiều reviewer cho một khóa, kèm lời nhắn và hạn. Góp ý gắn với item và vị trí (khối, slide, chương, cảnh, bước, câu hỏi), trả lời trong luồng, đánh dấu đã xử lý / mở lại. Kết luận "Cần sửa" bắt buộc nói rõ cần sửa gì. Gửi lại mở vòng review mới. Thẻ khóa học hiện tình trạng review |
 | Thông báo | Chuông ở góc trên bên phải (Trang chủ, Thư viện, trang khóa, trang review; số chưa đọc, bấm là mở đúng trang) và email. Reviewer: được mời review, mời review lại, nhắc khi còn dưới 24 giờ tới hạn. Người soạn: kết luận review, góp ý mới (chỉ trong app; nhiều góp ý liên tiếp của cùng người gộp thành một dòng có số đếm), kết quả gửi gói sang LMS. Email gửi bằng job nền, kiểm lại lời mời còn hiệu lực trước khi gửi |
 | Xuất | Xuất bản cả khóa (bỏ qua tài liệu không đổi, nêu lý do tài liệu bị chặn). Gói SCORM 1.2 cùng giao diện học. Đề kiểm tra QTI 2.1 kèm đáp án, tiêu chí chấm và lời nhắc cho AI chấm của LMS công ty. **Gửi sang LMS công ty qua API**: xác nhận đúng các phiên bản sẽ gửi, worker gửi gói, lưu mã gói hoặc lỗi, gửi lại khi lỗi; sửa và xuất bản lại sau đó không đổi gói đã gửi. Trang demo LMS công ty (http://localhost:5196) nhận gói qua API hoặc nhập tay |
 | Quản trị | Người dùng và vai, hạn mức AI theo tháng, thống kê token, nhật ký thao tác (mời review, kết luận, xuất gói, đổi vai…) |

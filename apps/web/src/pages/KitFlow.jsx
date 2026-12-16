@@ -9,7 +9,10 @@ import { Editable, EditableList } from '../edit'
 import { useDoc, useJob, saveLabel } from '../hooks'
 import { get, post } from '../api'
 
-export const GEN_FORMATS = ['qr', 'deck', 'scenario', 'video']
+/** Dạng AI soạn được từ tài liệu nguồn (Thực hành tự viết; Quiz soạn qua Tạo Quiz) */
+export const GEN_FORMATS = ['text', 'deck', 'video', 'scenario']
+/** Dạng thêm được vào bài như một item (Quiz thêm qua Tạo Quiz) */
+export const ITEM_FORMATS = [...GEN_FORMATS, 'guide']
 export const useSkills = () => useQuery({ queryKey: ['skills'], queryFn: () => get('/skills'), staleTime: 300_000 }).data ?? []
 
 const KIT_FIELDS = ['title', 'desc', 'audience', 'goals', 'takeaways', 'metrics', 'practice', 'skill', 'level', 'outline', 'sourceIds', 'theme', 'img']
@@ -104,7 +107,7 @@ export function KitLoading() {
   )
 }
 
-/** Thêm Learning Item vào một bài: AI đặt tên và mục đích theo hướng dẫn, rồi soạn từ Bài đọc của bài */
+/** Thêm Learning Item vào một bài: AI đặt tên và mục đích theo hướng dẫn rồi soạn từ tài liệu nguồn, hoặc tạo item trống để tự viết */
 export function AddArtifact({ open, onClose, onAdd, initial = 'deck', kitId }) {
   const [type, setType] = useState(initial)
   const [picking, setPicking] = useState(false)
@@ -113,16 +116,18 @@ export function AddArtifact({ open, onClose, onAdd, initial = 'deck', kitId }) {
   const { say } = useStore()
   useEffect(() => { setType(initial); setTxt(''); setPicking(false); setBusy(false) }, [initial, open])
   const f = FORMATS[type]
+  const canAi = GEN_FORMATS.includes(type)
   const add = async () => {
     setBusy(true)
-    try { onAdd(await post(`/kits/${kitId}/plan-item`, { type, instruction: txt })) } catch (e) { say(e.message); setBusy(false) }
+    try { onAdd({ ...(await post(`/kits/${kitId}/plan-item`, { type, instruction: txt })), ai: true }) } catch (e) { say(e.message); setBusy(false) }
   }
+  const blank = () => onAdd({ type, title: txt.trim().split('\n')[0].slice(0, 200) || f.name, summary: '', ai: false })
   return (
-    <Modal open={open} onClose={onClose} title="Thêm Learning Item" sub="Chọn dạng và mô tả nội dung cần tạo. AI soạn từ Bài đọc của bài này." w={480}
-      footer={<button className="btn-dark h-10" disabled={txt.trim().length < 3 || busy} onClick={add}>{busy ? <Spinner size={18} w={2} /> : 'Thêm'}</button>}>
+    <Modal open={open} onClose={onClose} title="Thêm Learning Item" sub="Mỗi item là một hoạt động cùng cấp trong bài, bổ sung cho các item khác chứ không lặp lại." w={480}
+      footer={<><button className="btn-line h-10" disabled={busy} onClick={blank}>Tạo trống để tự viết</button>{canAi && <button className="btn-dark h-10" disabled={txt.trim().length < 3 || busy} onClick={add}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={16} />AI soạn</>}</button>}</>}>
       {picking ? (
         <div className="space-y-1.5">
-          {GEN_FORMATS.map((k) => (
+          {ITEM_FORMATS.map((k) => (
             <button key={k} onClick={() => { setType(k); setPicking(false) }} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${k === type ? 'border-ink' : 'border-line hover:bg-neutral-50'}`}>
               <FormatIcon type={k} size={32} r={8} /><div><div className="font-semibold">{FORMATS[k].name}</div><div className="text-[13px] text-neutral-600">{FORMATS[k].desc}</div></div>
             </button>
@@ -135,8 +140,8 @@ export function AddArtifact({ open, onClose, onAdd, initial = 'deck', kitId }) {
           <button className="text-[14px] font-medium text-sky-700" onClick={() => setPicking(true)}>Đổi</button>
         </div>
       )}
-      <label className="mb-1.5 mt-4 block text-[14px] font-medium">Hướng dẫn cho AI</label>
-      <textarea className="field h-24 resize-y" maxLength={5000} placeholder="Mô tả nội dung bạn muốn tạo" value={txt} onChange={(e) => setTxt(e.target.value)} />
+      <label className="mb-1.5 mt-4 block text-[14px] font-medium">{canAi ? 'Hướng dẫn cho AI (hoặc tên item nếu tạo trống)' : 'Tên item'}</label>
+      <textarea className="field h-24 resize-y" maxLength={5000} placeholder={canAi ? 'Mô tả nội dung và mục đích của item' : 'Ví dụ: Tự sao lưu một volume'} value={txt} onChange={(e) => setTxt(e.target.value)} />
       <div className="mt-1 text-right text-[12px] text-neutral-500">{txt.length} / 5.000</div>
     </Modal>
   )
@@ -198,17 +203,17 @@ export function KitDetails() {
         <section className="px-12 py-6">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-sky-600 text-[15px] font-semibold text-white">2</span>
           <h2 className="mt-4 text-[28px] font-semibold">Khóa sẽ được soạn thế nào</h2>
-          <p className="mt-2 max-w-[640px] text-[15px]">Khóa gồm các bài học; mỗi bài có các hoạt động học (Learning Item). Bài đọc của mỗi bài là căn cứ để AI soạn slide, video, tình huống trong bài, nên các hoạt động luôn khớp nhau.</p>
+          <p className="mt-2 max-w-[640px] text-[15px]">Khóa gồm các bài học; mỗi bài có các hoạt động học (Learning Item) cùng cấp: Bài đọc, Slide, Video, Tình huống, Thực hành, Quiz. Mỗi item soạn từ tài liệu nguồn và bổ sung cho nhau, bài không bắt buộc có Bài đọc.</p>
           <ol className="mt-8 max-w-[680px] space-y-4">
             {[
-              ['Dàn ý bài học', 'AI đề xuất các bài và ý chính từ tài liệu nguồn. Bạn thêm, bớt, sắp lại.'],
-              ['Bài đọc của từng bài', 'AI viết bài đọc đầy đủ cho mỗi bài, mỗi đoạn ghi nguồn. Bạn sửa và mời chuyên gia review.'],
-              ['Thêm hoạt động vào bài', 'Slide, video, tình huống soạn từ bài đọc của bài; đề kiểm tra nằm ở bài đánh giá cuối khóa.'],
+              ['Dàn ý bài học', 'AI đề xuất các bài và ý chính từ tài liệu nguồn. Bạn thêm, bớt, sắp lại và chọn dạng item cho từng bài.'],
+              ['Item của từng bài', 'AI soạn các item đã chọn, mỗi đoạn ghi nguồn. Bạn sửa và mời chuyên gia review.'],
+              ['Kiểm tra', 'Thêm Kiểm tra nhanh hoặc Kiểm tra cuối bài vào từng bài; Đánh giá cuối khóa nằm ở bài cuối.'],
             ].map(([t, d], i) => (
               <li key={t} className="card flex gap-4 p-5"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-100 text-[14px] font-semibold">{i + 1}</span><div><div className="text-[16px] font-semibold">{t}</div><p className="mt-1 text-[14px] text-neutral-600">{d}</p></div></li>
             ))}
           </ol>
-          <div className="mt-6 flex max-w-[680px] flex-wrap gap-2">{['qr', 'deck', 'video', 'scenario', 'exam'].map((k) => <span key={k} className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px]"><FormatIcon type={k} size={22} r={6} />{FORMATS[k].name}</span>)}</div>
+          <div className="mt-6 flex max-w-[680px] flex-wrap gap-2">{[...ITEM_FORMATS, 'exam'].map((k) => <span key={k} className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px]"><FormatIcon type={k} size={22} r={6} />{FORMATS[k].name}</span>)}</div>
         </section>
       </div>
       <BottomBar>
@@ -219,6 +224,20 @@ export function KitDetails() {
 }
 
 const MAX_LESSONS = 12
+const MAX_FORMATS = 4
+
+/** Dạng item AI soạn cho một bài của dàn ý; thứ tự bấm chọn là thứ tự item trong bài */
+function FormatChips({ value, onChange }) {
+  const toggle = (k) => {
+    if (value.includes(k)) { if (value.length > 1) onChange(value.filter((x) => x !== k)) } else if (value.length < MAX_FORMATS) onChange([...value, k])
+  }
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5">{GEN_FORMATS.map((k) => {
+      const at = value.indexOf(k)
+      return <button key={k} type="button" aria-pressed={at >= 0} onClick={() => toggle(k)} className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] ${at >= 0 ? 'border-ink bg-neutral-50 font-semibold' : 'border-line text-neutral-500 hover:bg-neutral-50'}`}><FormatIcon type={k} size={16} r={4} />{FORMATS[k].name}{at >= 0 && value.length > 1 && <span className="text-neutral-400">{at + 1}</span>}</button>
+    })}</div>
+  )
+}
 const copy = (secs) => secs.map((x) => ({ ...x, items: [...x.items] }))
 
 /** Dàn ý các bài học sửa tại chỗ: bấm vào dòng nào sửa dòng đó, Enter thêm ý, lưu ngay */
@@ -239,11 +258,12 @@ function OutlineLessons({ sections, onChange }) {
                 <button disabled={sections.length === 1} onClick={() => set((x) => x.filter((_, j) => j !== i))} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xóa bài"><Trash2 size={15} /></button>
               </span>
             </div>
+            <FormatChips value={s.formats ?? ['text']} onChange={(v) => set((x) => { x[i].formats = v; return x })} />
             <div className="mt-1.5 border-l-2 border-line pl-3"><EditableList items={s.items.length ? s.items : ['']} placeholder="Ý chính" itemClass="block py-0.5 text-[15px]" onChange={(v) => set((x) => { x[i].items = v; return x })} render={(el) => <div className="flex gap-2 text-neutral-700"><span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-neutral-400" />{el}</div>} /></div>
           </div>
         </div>
       ))}
-      {sections.length < MAX_LESSONS && <button onClick={() => set((x) => [...x, { t: '', items: [''] }])} className="flex w-full items-center gap-2 px-5 py-3.5 text-[15px] font-medium text-neutral-600 hover:bg-neutral-50"><Plus size={16} />Thêm bài học</button>}
+      {sections.length < MAX_LESSONS && <button onClick={() => set((x) => [...x, { t: '', items: [''], formats: ['text'] }])} className="flex w-full items-center gap-2 px-5 py-3.5 text-[15px] font-medium text-neutral-600 hover:bg-neutral-50"><Plus size={16} />Thêm bài học</button>}
     </div>
   )
 }
@@ -274,7 +294,7 @@ export function KitOutline() {
       <KitHeader kit={kit} step={2} saveText={saveLabel(saveState)} />
       <section className="mx-auto max-w-[820px] px-8 py-7">
         <h2 className="text-[28px] font-semibold">Rà dàn ý bài học</h2>
-        <p className="mt-1 text-[15px]">Các bài và ý chính AI đề xuất từ tài liệu nguồn. Sửa cho khớp mục tiêu; AI sẽ viết Bài đọc cho từng bài.</p>
+        <p className="mt-1 text-[15px]">Các bài và ý chính AI đề xuất từ tài liệu nguồn. Sửa cho khớp mục tiêu và chọn dạng item của từng bài; AI soạn từng item từ tài liệu nguồn.</p>
         <div className="card mt-6">
           <button onClick={() => setDet(!det)} className="flex w-full items-center gap-3 px-5 py-3.5 text-[16px]">{det ? <ChevronDown size={18} /> : <ChevronRight size={18} />}Chi tiết đào tạo</button>
           {det && <div className="grid grid-cols-2 gap-4 border-t border-line px-5 py-4 text-[14px]">
