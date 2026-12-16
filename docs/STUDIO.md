@@ -108,6 +108,28 @@ Quyết định chi tiết:
 
 Kết quả rà soát Phase 1, vấn đề còn tồn tại và tiêu chí nghiệm thu: [PHASE1-REVIEW.md](PHASE1-REVIEW.md).
 
+## 5a. Tài liệu nguồn: Document Understanding (Phase 2)
+
+Pipeline (mỗi bước một job `source.step`, trạng thái và điểm khôi phục trong `sources.pipeline`, code ở `app/modules/sources/`):
+
+| Bước | Làm gì | Điểm khôi phục |
+|---|---|---|
+| ingest | Đếm trang, chặn quá `SOURCE_MAX_PAGES` (500), tệp có mật khẩu / hỏng báo ngay (không thử lại) | — |
+| parse | PDF (pdfplumber: dòng chữ, cỡ chữ / chữ đậm → tiêu đề, bảng kẻ ô), trang không có lớp chữ → OCR Tesseract (pypdfium2 kết xuất ảnh); DOCX (kiểu Heading N, bảng, ngắt trang Word); PPTX (mỗi slide một trang, bảng, ghi chú); XLSX (mỗi trang tính một bảng); TXT / MD; ảnh PNG / JPG → OCR | `doc_pages`: mỗi job đọc 25 trang chưa có |
+| structure | Nối đoạn / bảng bị cắt ngang trang (tr. 3–4), dựng cây tiêu đề → đoạn / danh sách / bảng (`doc_nodes`) | — |
+| chunk | Cắt theo mục, ~450 token (tối đa 800), overlap ≤ 80 token chỉ lấy chữ; bảng không bao giờ bị cắt, bảng quá lớn chia theo nhóm dòng lặp dòng tiêu đề; nhãn "mục 2 Rollback · tr. 3–4"; `spans` ghi trang của từng phần | — |
+| index | Vector (pgvector) từng lô 192 đoạn; `tsv` (`to_tsvector('simple', f_unaccent(...))`, GIN) do CSDL tự tính. Xong bước này tài liệu **Sẵn sàng** | đoạn chưa có vector |
+| enrich | Tóm tắt từng mục cấp 1 (map) → tóm tắt tài liệu + từ khóa (reduce); dùng trong prompt chi tiết khóa và dàn ý (`source_digest`) | — |
+| extract | Đơn vị kiến thức (khái niệm, định nghĩa, quy trình, quy định, dữ kiện, cảnh báo), 6 đoạn mỗi lần gọi AI. Câu trích phải khớp nguyên văn đoạn (chuẩn hóa NFC + khoảng trắng), không khớp thì bỏ và đếm `rejected`; trang lấy theo vị trí câu trích | `done` = thứ tự đoạn cuối đã xử lý |
+| map | Đơn vị gần nghĩa (≥ 0.95) và cùng con số → cùng `cluster_id`; gần nghĩa (≥ 0.80) khác tài liệu, khác con số → AI xét mâu thuẫn → `knowledge_conflicts`. Người soạn chọn A đúng / B đúng / cả hai / không phải mâu thuẫn; bên thua thành `superseded` | `done` = số đơn vị đã đối chiếu |
+
+- Lỗi tạm (mạng, AI) thì job tự chạy lại một lần; vẫn lỗi thì bước đó `failed`, nút **Thử lại** (`POST /api/sources/:id/retry`) chạy tiếp từ phần chưa xong. Trang scan chưa đọc được (máy chủ thiếu OCR) được ghi lại; cài OCR xong bấm Thử lại thì chỉ đọc lại các trang đó.
+- Tìm kiếm lai `hybrid_search`: vector + từ khóa (bắt mã lỗi, tên riêng, gõ không dấu), gộp bằng Reciprocal Rank Fusion (k = 60). `gather` và `search_sources` đều dùng.
+- Trích dẫn trong nội dung khóa (`srcRef`) mang `pageStart` / `pageEnd`.
+- Tệp trùng nội dung (sha256) bị từ chối (409). Tải bản mới: đơn vị kiến thức của bản cũ thành `archived`, đoạn của bản cũ giữ lại để báo phần đổi.
+- OCR cấu hình bằng `.env`: `OCR_ENGINE=tesseract|off`, `OCR_LANG=vie+eng`, `OCR_DPI=300`, `TESSERACT_CMD`. Cài: `brew install tesseract tesseract-lang` (macOS), `apt install tesseract-ocr tesseract-ocr-vie` (Ubuntu).
+- API: `GET /api/sources` (kèm `steps`), `GET /api/sources/:id` (đoạn có trang, tóm tắt), `GET /:id/structure`, `GET /:id/units`, `POST /:id/retry`, `GET /api/sources/conflicts`, `POST /api/sources/conflicts/:id/resolve`.
+
 ## 6. Đề kiểm tra: ma trận đề
 
 Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn dạng câu, nên trùng với ô chọn dạng câu và không nói được câu nào dễ, câu nào khó.
@@ -124,9 +146,10 @@ Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn d�
 
 ## 7. Kiểm thử
 
-- `npm test`: 104 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
+- `npm test`: 126 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
   - `test_kits.py`: dàn ý → item ngang hàng theo dạng đã chọn, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
   - `test_lessons.py`, `test_item_migration.py`: bài học, mục tiêu, metadata và role item, Quiz theo bài, release chụp cấu trúc và phát hiện đổi thứ tự / chuyển bài, migration Bài đọc cũ.
+  - `test_documents.py`: bộ tài liệu mẫu (PDF có bảng và đoạn qua trang, DOCX, PPTX, XLSX, MD) + ảnh chụp cây cấu trúc; chunker không cắt bảng, bảng lớn chia theo dòng lặp tiêu đề, overlap, ranh giới mục; trang của câu trích; eval trích xuất (precision trích dẫn); PDF scan có / không có OCR rồi thử lại; tài liệu 300 trang lỗi giữa chừng thử lại tiếp từ phần lỗi; giới hạn trang; tìm kiếm lai (mã lỗi, gõ không dấu); trùng / mâu thuẫn và chọn nguồn; bản mới lưu trữ đơn vị cũ; tệp trùng bị từ chối.
   - `test_bank.py`: Kho đề, ma trận đề và gói QTI theo ô, từ chối ma trận trùng ô / quá lớn, đề từ khóa / từ tài liệu, dạng Đúng/Sai.
   - `test_reviews.py`, `test_users.py`: phạm vi xem của reviewer, mời, góp ý, kết luận, vòng mới; chỉ admin quản trị, hết phiên khi đổi vai / khóa.
   - `test_export.py`: gói SCORM nhóm theo bài, Lesson Quiz tính điểm, gói SCORM của một release, đề QTI.

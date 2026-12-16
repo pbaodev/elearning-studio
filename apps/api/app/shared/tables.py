@@ -3,6 +3,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     Column,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -13,7 +14,7 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
 EMBED_DIM = 1536
 ROLES = ("admin", "author", "reviewer")
@@ -88,6 +89,38 @@ sources = Table(
     _fk("uploaded_by", "uploadedBy", "users.id"),
     _ts("created_at", "createdAt"),
     _ts("updated_at", "updatedAt"),
+    Column("hash", Text),
+    Column("pages", Integer),
+    # trạng thái từng bước xử lý: {bước: {status, progress, error, ...}}, xem app/modules/sources/pipeline.py
+    Column("pipeline", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("summary", Text, nullable=False, server_default=text("''")),
+    Column("keywords", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("outline", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+)
+
+doc_pages = Table(
+    "doc_pages", meta,
+    _fk("source_id", "sourceId", "sources.id", nullable=False, ondelete="CASCADE"),
+    Column("version", Integer, nullable=False),
+    Column("page", Integer, nullable=False),
+    Column("elements", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("ocr", Boolean, nullable=False, server_default=text("false")),
+    PrimaryKeyConstraint("sourceId", "version", "page"),
+)
+
+doc_nodes = Table(
+    "doc_nodes", meta, _id(),
+    _fk("source_id", "sourceId", "sources.id", nullable=False, ondelete="CASCADE"),
+    Column("version", Integer, nullable=False),
+    Column("ord", Integer, nullable=False),
+    Column("parent_id", Text, key="parentId"),
+    Column("kind", Text, nullable=False),
+    Column("level", Integer, nullable=False, server_default=text("0")),
+    Column("text", Text, nullable=False),
+    Column("page_start", Integer, key="pageStart"),
+    Column("page_end", Integer, key="pageEnd"),
+    Column("path", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("meta", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
 )
 
 source_chunks = Table(
@@ -98,6 +131,45 @@ source_chunks = Table(
     Column("section", Text, nullable=False),
     Column("text", Text, nullable=False),
     Column("embedding", Vector(EMBED_DIM)),
+    Column("section_path", JSONB, key="sectionPath", nullable=False, server_default=text("'[]'::jsonb")),
+    Column("page_start", Integer, key="pageStart"),
+    Column("page_end", Integer, key="pageEnd"),
+    Column("tokens", Integer, nullable=False, server_default=text("0")),
+    Column("has_table", Boolean, key="hasTable", nullable=False, server_default=text("false")),
+    Column("spans", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("tsv", TSVECTOR, Computed("to_tsvector('simple', f_unaccent(section || ' ' || text))", persisted=True)),
+)
+
+knowledge_units = Table(
+    "knowledge_units", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("source_id", "sourceId", "sources.id", nullable=False, ondelete="CASCADE"),
+    Column("version", Integer, nullable=False),
+    _fk("chunk_id", "chunkId", "source_chunks.id", ondelete="CASCADE"),
+    Column("kind", Text, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("body", Text, nullable=False),
+    Column("quote", Text, nullable=False),
+    Column("section", Text, nullable=False, server_default=text("''")),
+    Column("page_start", Integer, key="pageStart"),
+    Column("page_end", Integer, key="pageEnd"),
+    Column("cluster_id", Text, key="clusterId"),
+    Column("status", Text, nullable=False, server_default=text("'active'")),
+    Column("embedding", Vector(EMBED_DIM)),
+    _ts("created_at", "createdAt"),
+)
+
+knowledge_conflicts = Table(
+    "knowledge_conflicts", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("unit_a", "unitA", "knowledge_units.id", nullable=False, ondelete="CASCADE"),
+    _fk("unit_b", "unitB", "knowledge_units.id", nullable=False, ondelete="CASCADE"),
+    Column("note", Text, nullable=False, server_default=text("''")),
+    Column("status", Text, nullable=False, server_default=text("'open'")),
+    Column("resolution", Text),
+    _fk("resolved_by", "resolvedBy", "users.id"),
+    _ts("resolved_at", "resolvedAt", nullable=True, default=False),
+    _ts("created_at", "createdAt"),
 )
 
 kits = Table(

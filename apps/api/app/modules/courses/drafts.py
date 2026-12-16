@@ -63,7 +63,13 @@ def hits_text(hits: list[Hit]) -> str:
 
 
 # ---------- 1. Chi tiết khóa học ----------
-def draft_details(org_id: str, goal: str, skills: list[dict], hits: list[Hit], source_names: list[str], sensitive: list[str]) -> dict:
+def digest_text(digest: str) -> str:
+    """Tóm tắt toàn tài liệu (bước Enrich): AI thấy cả các mục không lọt vào đoạn tìm được"""
+    return f"Tóm tắt tài liệu nguồn (toàn cảnh, chỉ để chọn mục; trích dẫn vẫn dùng [S1], [S2]…):\n{digest}\n\n" if digest else ""
+
+
+def draft_details(org_id: str, goal: str, skills: list[dict], hits: list[Hit], source_names: list[str], sensitive: list[str],
+                  digest: str = "") -> dict:
     skill_list = "\n".join(f"{s['id']}: {s['name']}" for s in skills)
     warn = f"Tài liệu có dấu hiệu chứa dữ liệu nhạy cảm: {', '.join(sensitive)}\n" if sensitive else ""
     return ai_json(
@@ -74,7 +80,7 @@ Nhiệm vụ: từ mô tả mục tiêu và tài liệu nguồn, đề xuất ch
 - 3–4 mục tiêu, 3–5 điều cần nhớ, 2–3 chỉ số thành công đo được.
 - Chọn skillId từ danh sách kỹ năng; level 1–3.
 - warnings: nêu mâu thuẫn giữa nguồn, nguồn có dữ liệu nhạy cảm, hoặc nguồn không đủ cho mục tiêu.""",
-        input=f"Mô tả mục tiêu của người soạn:\n{goal}\n\nKỹ năng có trong khung năng lực:\n{skill_list}\n\nTài liệu nguồn: {', '.join(source_names) or 'không có'}\n{warn}\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
+        input=f"Mô tả mục tiêu của người soạn:\n{goal}\n\nKỹ năng có trong khung năng lực:\n{skill_list}\n\nTài liệu nguồn: {', '.join(source_names) or 'không có'}\n{warn}\n{digest_text(digest)}Trích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=lambda: _mock_details(goal, skills, source_names, sensitive),
     )
 
@@ -99,11 +105,11 @@ OUTLINE_HINT = "Dàn ý cả khóa: 3–8 bài học (sections) theo trình tự
 OUTLINE_GROUNDED = "Chỉ đưa các ý có căn cứ trong nguồn; số bài theo lượng kiến thức trong nguồn, nguồn ít thì dàn ý ngắn lại."
 
 
-def draft_outline(org_id: str, kit: KitBrief, hits: list[Hit]) -> dict:
+def draft_outline(org_id: str, kit: KitBrief, hits: list[Hit], digest: str = "") -> dict:
     return ai_json(
         org_id=org_id, feature="outline_course", schema=S.SectionsOutline,
         system=f"{rules_for(hits)}\nNhiệm vụ: lập dàn ý các bài học của khóa. {OUTLINE_HINT} {OUTLINE_GROUNDED if hits else ''}",
-        input=f"{brief_text(kit)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
+        input=f"{brief_text(kit)}\n\n{digest_text(digest)}Trích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=lambda: {"sections": [{"t": t, "items": ["Khái niệm chính", "Ví dụ thực tế", "Điều cần lưu ý"]}
                                    for t in ["Tổng quan và khái niệm", "Các bước thực hiện", "Ví dụ thực tế", "Lỗi hay gặp và cách tránh"]]},
     )

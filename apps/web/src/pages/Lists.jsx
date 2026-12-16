@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, FileText, Box, Upload, Trash2, RefreshCw, Plus } from 'lucide-react'
+import { Search, FileText, Box, Plus } from 'lucide-react'
 import { useStore, useMe } from '../store'
 import { ROLE_LABEL } from './Users'
 import { ReviewBadge } from './Review'
 import { ExamCreateModal } from './KitShare'
-import { Thumb, FormatGlyph, Status, Spinner, Modal } from '../ui'
+import { Sources } from './Sources'
+import { Thumb, FormatGlyph, Status, Spinner } from '../ui'
 import { TopOrg } from '../Shell'
-import { api, get, patch, del } from '../api'
+import { get, patch } from '../api'
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const Page = ({ title, sub, children, right }) => (
@@ -17,45 +18,6 @@ const Page = ({ title, sub, children, right }) => (
 const Tabs = ({ value, onChange, items }) => (
   <div className="mt-6 flex gap-6 border-b border-line">{items.map(([k, l, n]) => <button key={k} onClick={() => onChange(k)} className={`-mb-px border-b-2 pb-2.5 text-[15px] ${value === k ? 'border-ink font-semibold' : 'border-transparent text-neutral-500'}`}>{l}{n != null && <span className="ml-1.5 text-neutral-400">{n}</span>}</button>)}</div>
 )
-
-/* ---------- Thư viện ---------- */
-function Sources() {
-  const { say, confirmBox } = useStore()
-  const qc = useQueryClient()
-  const input = useRef(), replaceId = useRef(null)
-  const q = useQuery({ queryKey: ['sources'], queryFn: () => get('/sources'), refetchInterval: (x) => ((x.state.data ?? []).some((s) => s.status === 'processing') ? 2000 : false) })
-  const [view, setView] = useState(null)
-  const upload = async (files) => {
-    for (const f of files) {
-      const form = new FormData(); form.append('file', f)
-      try { await api(`/sources${replaceId.current ? `?replace=${replaceId.current}` : ''}`, { method: 'POST', form }); say(replaceId.current ? `Đã tải bản mới của ${f.name}. Các khóa học dùng tài liệu này sẽ báo phần cần cập nhật.` : `Đã tải ${f.name}`) } catch (e) { say(e.message) }
-    }
-    replaceId.current = null
-    qc.invalidateQueries({ queryKey: ['sources'] })
-  }
-  const remove = async (s) => { if (!(await confirmBox(`Xóa tài liệu "${s.name}"? Các khóa học đang dùng sẽ mất nguồn này.`, { ok: 'Xóa', danger: true }))) return; await del(`/sources/${s.id}`); qc.invalidateQueries({ queryKey: ['sources'] }) }
-  const detail = useQuery({ queryKey: ['source', view], queryFn: () => get(`/sources/${view}`), enabled: !!view })
-  return (
-    <div className="mt-6">
-      <div className="flex items-center"><p className="flex-1 text-[14px] text-neutral-600">Tài liệu nội bộ AI được phép dùng làm nguồn. Tải bản mới để hệ thống chỉ ra bài nào cần cập nhật.</p><button className="btn-dark btn-sm h-9" onClick={() => { replaceId.current = null; input.current.click() }}><Upload size={15} />Tải tài liệu</button></div>
-      <input ref={input} type="file" hidden multiple accept=".pdf,.docx,.txt,.md" onChange={(e) => { upload([...e.target.files]); e.target.value = '' }} />
-      <table className="mt-4 w-full text-[14px]">
-        <thead><tr className="border-b border-line text-left text-[13px] text-neutral-500"><th className="py-2 font-medium">Tên</th><th className="font-medium">Phiên bản</th><th className="font-medium">Trạng thái</th><th className="font-medium">Cập nhật</th><th /></tr></thead>
-        <tbody>{q.data?.map((s) => (
-          <tr key={s.id} className="group border-b border-line">
-            <td className="py-3"><button onClick={() => setView(s.id)} className="flex items-center gap-2 font-medium hover:underline"><FileText size={15} className="text-sky-600" />{s.name}</button>{s.sensitive && <span className="chip ml-6 mt-1 bg-amber-50 text-amber-700">Có thể chứa dữ liệu nhạy cảm</span>}</td>
-            <td>v{s.version}</td>
-            <td>{s.status === 'ready' ? <span className="text-emerald-700">Sẵn sàng</span> : s.status === 'processing' ? <span className="flex items-center gap-1.5 text-neutral-500"><Spinner size={14} w={2} />Đang đọc</span> : <span className="text-red-600" title={s.error}>Lỗi: {s.error}</span>}</td>
-            <td className="text-neutral-500">{fmtDate(s.updatedAt)}</td>
-            <td className="text-right"><span className="opacity-0 group-hover:opacity-100"><button className="btn-ghost h-8 text-[13px]" onClick={() => { replaceId.current = s.id; input.current.click() }}><RefreshCw size={14} />Tải bản mới</button><button className="icon-btn h-8 w-8" onClick={() => remove(s)} aria-label="Xóa"><Trash2 size={15} /></button></span></td>
-          </tr>))}</tbody>
-      </table>
-      <Modal open={!!view} onClose={() => setView(null)} title={detail.data?.name} sub={detail.data && `v${detail.data.version} · ${detail.data.chunks.length} đoạn`} w={760}>
-        {detail.isLoading ? <Spinner /> : detail.data?.chunks.map((c) => <div key={c.id} className="border-b border-line py-3 text-[14px] last:border-0"><div className="text-[12px] font-semibold text-sky-700">{c.section}</div><p className="mt-1 whitespace-pre-wrap text-neutral-700">{c.text}</p></div>)}
-      </Modal>
-    </div>
-  )
-}
 
 /* ---------- Kho đề ---------- */
 function ExamBank() {

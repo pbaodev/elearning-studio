@@ -13,7 +13,7 @@ from sqlalchemy import select, text
 from app.db.seed_exam import seed_exam
 from app.modules.courses.items import QUIZ, TEXT, check_content, default_role
 from app.modules.identity.demo_accounts import ADMIN_EMAIL, AUTHOR_EMAIL, REVIEWER_EMAIL
-from app.modules.sources.service import chunk_existing
+from app.modules.sources.pipeline import process_text_now
 from app.shared import tables as t
 from app.shared.auth import hash_password
 from app.shared.db import db, many, one
@@ -21,7 +21,7 @@ from app.shared.db import db, many, one
 DEMO_PASSWORD = "demo1234"
 P = json.loads((Path(__file__).parent / "seed-data" / "prototype.json").read_text(encoding="utf-8"))
 META_KEYS = {"id", "kitId", "type", "title", "summary", "status", "updated", "img", "viewers", "sessions", "done", "link", "tutor"}
-TABLES = ("orgs, users, sessions, skills, sources, source_chunks, kits, lessons, images, artifacts, course_releases, artifact_versions, kit_reviews, review_comments, "
+TABLES = ("orgs, users, sessions, skills, sources, doc_pages, doc_nodes, source_chunks, knowledge_units, knowledge_conflicts, kits, lessons, images, artifacts, course_releases, artifact_versions, kit_reviews, review_comments, "
           "notifications, lms_exports, jobs, ai_usage, audit_logs")
 
 
@@ -176,7 +176,7 @@ def seed() -> SeedIds:
     for name, parts in _source_texts().items():
         s = one(t.sources.insert().values(orgId=org_id, name=name, mime="text/markdown", text="\n\n".join(parts), status="ready", uploadedBy=author).returning(t.sources.c.id))
         src_ids[name] = s["id"]
-        chunk_existing(s["id"])
+        process_text_now(s["id"])
 
     linker = _Linker()
     art_ids: dict[str, str] = {}

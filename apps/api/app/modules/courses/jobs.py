@@ -7,6 +7,7 @@ from app.modules.courses.content import deck_content, scenario_content, text_con
 from app.modules.courses.items import DECK, TEXT, TYPE_NAMES
 from app.modules.courses.knowledge import knowledge_refs, lesson_knowledge
 from app.modules.courses.service import brief_of, gather, get_kit, patch_kit, set_artifact
+from app.modules.sources.service import source_digest
 from app.shared import tables as t
 from app.shared.db import independent, many, one
 from app.shared.jobs import MAX_ATTEMPTS, JobCtx, define_job
@@ -24,7 +25,8 @@ def draft_details(ctx: JobCtx) -> dict:
     hits = gather(k["orgId"], k["sourceIds"], [goal], 10, 10)
     skills = many(select(t.skills.c.id, t.skills.c.name).where(t.skills.c.orgId == k["orgId"]))
     ctx.report(45, "Viết mục tiêu, đối tượng và kế hoạch tài liệu")
-    r = drafts.draft_details(k["orgId"], goal, skills, hits, [s["name"] for s in srcs], [s["name"] for s in srcs if s["sensitive"]])
+    r = drafts.draft_details(k["orgId"], goal, skills, hits, [s["name"] for s in srcs], [s["name"] for s in srcs if s["sensitive"]],
+                             source_digest(k["sourceIds"]))
     skill_ok = any(s["id"] == r["skillId"] for s in skills)
     patch_kit(k["id"], {
         "title": r["title"], "goal": r["desc"],
@@ -44,7 +46,7 @@ def draft_outline(ctx: JobCtx) -> dict:
     brief = brief_of(k)
     ctx.report(20, "Lập dàn ý các bài học")
     hits = gather(k["orgId"], k["sourceIds"], [brief.goal, *brief.goals[:3]], 5, 12)
-    outline = drafts.draft_outline(k["orgId"], brief, hits)
+    outline = drafts.draft_outline(k["orgId"], brief, hits, source_digest(k["sourceIds"]))
     if not [x for x in outline.get("sections") or [] if str(x.get("t") or "").strip()]:
         # dàn ý rỗng mà báo xong thì màn dàn ý chỉ hiện lại nút "Lập dàn ý": báo lỗi để thử lại / cho người soạn biết
         raise ValueError("AI chưa lập được dàn ý từ mục tiêu này. Mô tả rõ hơn mục tiêu, đối tượng, hoặc tải tài liệu nguồn rồi thử lại.")

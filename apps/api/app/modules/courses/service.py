@@ -8,7 +8,7 @@ from app.adapters.ai import embed
 from app.modules.courses.drafts import KitBrief
 from app.modules.courses.duration import estimate_minutes
 from app.modules.courses.items import check_placement, default_role
-from app.modules.sources.service import Hit, search_by_vector
+from app.modules.sources.service import Hit, hybrid_search
 from app.shared import tables as t
 from app.shared.db import db, many, one, scalar
 from app.shared.errors import must
@@ -150,7 +150,7 @@ def gather(org_id: str, source_ids: list[str], queries: list[str], per_query: in
     """Gộp kết quả tìm kiếm nhiều câu hỏi, bỏ trùng, xen kẽ để mỗi mục dàn ý đều có đoạn nguồn"""
     if not source_ids or not queries:
         return []
-    lists = [search_by_vector(org_id, source_ids, v, per_query) for v in embed(org_id, queries)]
+    lists = [hybrid_search(org_id, source_ids, q, v, per_query) for q, v in zip(queries, embed(org_id, queries), strict=True)]
     seen: dict[str, Hit] = {}
     for i in range(per_query):
         for lst in lists:

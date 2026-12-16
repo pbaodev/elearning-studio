@@ -48,7 +48,7 @@ Cổng và DB khác bản LMS đầy đủ (4000, 5190, 5192, DB `lms`) nên ch�
 |---|---|
 | `npm start` | Chạy hằng ngày |
 | `npm run reset` | Xóa hết dữ liệu, tạo lại dữ liệu mẫu rồi chạy |
-| `npm test` | Chạy 69 test API bằng pytest (AI giả lập, email giả, LMS giả, DB `lms_studio_test` riêng) |
+| `npm test` | Chạy 126 test API bằng pytest (AI giả lập, email giả, LMS giả, DB `lms_studio_test` riêng) |
 | `npm run lint` · `npm run build` | Kiểm tra code Python (ruff) · build web và LMS demo |
 
 **Bản demo:** mở web là vào thẳng vai người soạn. Bấm tên ở góc dưới thanh bên để đổi vai. Tự bật khi không phải production; tắt bằng `DEMO_MODE=false` trong `.env` để dùng màn đăng nhập.
@@ -85,7 +85,7 @@ Xuất bản → Xuất khóa học ──────────────�
 
 | Phần | Làm được |
 |---|---|
-| Tài liệu nguồn | Tải PDF, DOCX, TXT, MD rồi tìm theo nghĩa. Tải bản mới thì chỉ ra bài, slide, câu hỏi nào đang trích phần bị đổi |
+| Tài liệu nguồn | Tải PDF (cả bản scan, OCR tại chỗ), DOCX, PPTX, XLSX, TXT, MD. Thư viện hiện từng bước xử lý (đọc, cấu trúc, chia đoạn, chỉ mục, tóm tắt, trích kiến thức, đối chiếu), lỗi bước nào thử lại bước đó. Trích dẫn ghi đúng trang; đơn vị kiến thức có câu trích khớp nguyên văn; báo chỗ hai tài liệu nói khác nhau. Tải bản mới thì chỉ ra bài, slide, câu hỏi nào đang trích phần bị đổi |
 | Soạn khóa học | Nhập mục tiêu → AI soạn chi tiết → dàn ý bài học (tối đa 12 bài, chọn 1–4 dạng item mỗi bài) → AI soạn từng item từ tài liệu nguồn. Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
 | Course Workspace | Cây Khóa → Bài học → Learning Item, kèm số hoạt động và thời lượng. Thêm, đổi tên, đổi thứ tự, xóa bài và item; mục tiêu bài; thêm item AI soạn hoặc item trống; Tạo Quiz (Kiểm tra nhanh, Kiểm tra cuối bài, Đánh giá cuối khóa); thiết lập item (mục đích sư phạm, bắt buộc, mục tiêu phục vụ, thời lượng). Bấm item mở thẳng trình soạn của dạng đó. **Phát hành khóa** chụp cả cấu trúc khóa, ghi thay đổi so với lần trước, tải gói SCORM của từng lần phát hành |
 | Soạn tại chỗ | Bấm vào chữ là sửa, tự lưu, định dạng chữ, sửa từng khối bằng AI, khôi phục phiên bản cũ. Bài đọc là danh sách khối nội dung (thêm khối trống hoặc AI soạn từ tài liệu nguồn), không có cấp bài con bên trong |

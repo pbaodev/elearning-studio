@@ -27,7 +27,8 @@ def src_ref(code: str | None, hits: list[Hit]) -> dict:
     h = hits[i]
     # đoạn của nội dung không trích tài liệu nguồn nào: chỉ ghi chỗ trong nội dung
     if h.sourceId:
-        return {"src": f"{h.sourceName} · {h.section}", "srcRef": {"sourceId": h.sourceId, "chunkId": h.id, "version": h.version}}
+        ref = {"sourceId": h.sourceId, "chunkId": h.id, "version": h.version, **({"pageStart": h.pageStart, "pageEnd": h.pageEnd} if h.pageStart else {})}
+        return {"src": f"{h.sourceName} · {h.section}", "srcRef": ref}
     return {"src": f"{h.sourceName} · {h.section}"}
 
 

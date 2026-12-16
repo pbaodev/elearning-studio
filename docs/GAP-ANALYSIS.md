@@ -329,6 +329,7 @@ Mỗi phase kết thúc khi qua đủ acceptance criteria và toàn bộ test (c
 - Library hiện trạng thái pipeline từng bước.
 - **AC:** PDF scan đọc được; trích dẫn hiện đúng khoảng trang, kể cả ý qua nhiều trang; tài liệu 300 trang xử lý xong không lỗi, thử lại được từng phần; quote của unit khớp nguồn 100% (sai bị loại).
 - **Test:** bộ tài liệu mẫu cố định + snapshot cây cấu trúc; unit cho chunker (không cắt ngang bảng, overlap đúng); eval nhỏ cho extraction (precision của trích dẫn).
+- **Tiến độ (16/12/2026):** xong pipeline 8 bước (job `source.step`, điểm khôi phục, thử lại từng phần), đọc PDF / scan (OCR Tesseract) / DOCX / PPTX / XLSX / TXT / MD, `doc_pages`, `doc_nodes`, chunk có trang + spans, tìm kiếm lai (pgvector + `tsvector` bỏ dấu, RRF), tóm tắt tài liệu dùng khi lập dàn ý, `knowledge_units` (trích dẫn kiểm nguyên văn), trùng / mâu thuẫn (`knowledge_conflicts`) và chọn nguồn đúng, Thư viện hiện từng bước. Migration `0007`, test `test_documents.py`. Chi tiết, AC và kết quả test: [PHASE2-REPORT.md](PHASE2-REPORT.md).
 
 ### Phase 3: Course Generation + Plan workspace (3–4 tuần)
 - Pipeline mục 6; ước lượng thời lượng; chọn định dạng; Plan workspace dạng chat + canvas có diff; bỏ Master Content trên UI.

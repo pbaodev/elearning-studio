@@ -39,6 +39,14 @@ class Settings(BaseSettings):
     AI_TTS_MODEL: str = "gpt-4o-mini-tts"
     AI_TTS_VOICE: str = "alloy"
     AI_IMAGE_MODEL: str = "gpt-image-2"
+    # OCR tại chỗ cho PDF scan / ảnh (docs/STUDIO.md §4): tesseract | off. Cần cài: brew install tesseract tesseract-lang
+    OCR_ENGINE: Literal["tesseract", "off"] = "tesseract"
+    OCR_LANG: str = "vie+eng"
+    OCR_DPI: int = 300
+    TESSERACT_CMD: str = "tesseract"
+    # Giới hạn tài liệu nguồn
+    SOURCE_MAX_MB: int = 50
+    SOURCE_MAX_PAGES: int = 500
     # Bản demo: bỏ màn đăng nhập, đổi vai bằng một cú bấm. Mặc định bật khi không phải production
     DEMO_MODE: Literal["true", "false"] | None = None
     # Email thông báo: smtp (máy dev dùng Mailpit), console (in ra log), memory (test), off
