@@ -8,7 +8,8 @@ import { Toast, Spinner } from './ui'
 import Shell from './Shell'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
-import { KitLoading, KitDetails, KitOutline } from './pages/KitFlow'
+import { KitLoading, KitDetails } from './pages/KitFlow'
+import { KitPlan } from './pages/KitPlan'
 import KitPage from './pages/KitPage'
 import Editor from './pages/Editor'
 import { Preview } from './pages/Preview'
@@ -73,6 +74,8 @@ class Boundary extends Component {
   }
 }
 
+const OutlineRedirect = () => <Navigate to={`/kit/${useParams().id}/plan`} replace />
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -90,7 +93,8 @@ export default function App() {
               </Route>
               <Route path="/kit/:id/loading" element={<Gate allow={E}><KitLoading /></Gate>} />
               <Route path="/kit/:id/details" element={<Gate allow={E}><KitDetails /></Gate>} />
-              <Route path="/kit/:id/outline" element={<Gate allow={E}><KitOutline /></Gate>} />
+              <Route path="/kit/:id/plan" element={<Gate allow={E}><KitPlan /></Gate>} />
+              <Route path="/kit/:id/outline" element={<OutlineRedirect />} />
               <Route path="/kit/:id" element={<Gate allow={E}><Keyed C={KitPage} /></Gate>} />
               <Route path="/edit/:aid" element={<Gate allow={E}><Wide what="soạn"><Keyed C={Editor} /></Wide></Gate>} />
               <Route path="/preview/:aid" element={<Gate><Wide what="xem trước"><Keyed C={Preview} /></Wide></Gate>} />

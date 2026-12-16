@@ -34,6 +34,11 @@ def _lesson_items(k: dict, i: int) -> list[dict]:
     return k["lessons"][i]["items"]
 
 
+def _taught(k: dict, i: int) -> list[dict]:
+    """item dạy (bỏ Quiz cuối bài do kế hoạch tự thêm)"""
+    return [x for x in _lesson_items(k, i) if x["type"] != "exam"]
+
+
 def test_details_outline_then_lessons_with_cited_reading(ctx):
     c = ctx.author("POST", "/api/kits", {"goal": "Tạo khóa CI/CD cho dev mới: quy trình triển khai và rollback", "sourceIds": [state["source"]]})
     assert c.status == 200
@@ -46,15 +51,16 @@ def test_details_outline_then_lessons_with_cited_reading(ctx):
     k = ctx.author("GET", f"/api/kits/{kid}").body
     assert k["stage"] == "outline"
     sections = k["outline"]["sections"]
-    assert len(sections) > 3
+    # một bài cho mỗi nhóm đơn vị kiến thức (tài liệu có 2 mục), mỗi bài có mục tiêu gắn với unit làm căn cứ
+    assert len(sections) == 2 and all(x["objectives"] and x["unitIds"] for x in sections)
     assert ctx.author("POST", f"/api/kits/{kid}/generate").status == 200
     assert ctx.author("POST", f"/api/kits/{kid}/generate").status == 409
     drain_jobs()
     k = ctx.author("GET", f"/api/kits/{kid}").body
-    # mỗi mục dàn ý thành một bài học, mỗi bài một Bài đọc do AI viết từ tài liệu nguồn
+    # mỗi mục kế hoạch thành một bài học: Bài đọc do AI viết từ tài liệu nguồn, Quiz luyện tập cuối bài
     assert [x["title"] for x in k["lessons"]] == [x["t"] for x in sections]
-    assert all(x["kind"] == "lesson" and [i["type"] for i in x["items"]] == ["text"] for x in k["lessons"])
-    assert all(i["status"] == "draft" and i["minutes"] > 0 and i["role"] == "instruction" and i["required"] for x in k["lessons"] for i in x["items"])
+    assert all(x["kind"] == "lesson" and [i["type"] for i in x["items"]] == ["text", "exam"] for x in k["lessons"])
+    assert all(i["status"] == "draft" and i["minutes"] > 0 and i["role"] == "instruction" and i["required"] for x in range(len(k["lessons"])) for i in _taught(k, x))
     assert k["minutes"] == sum(x["minutes"] for x in k["lessons"])
     r = ctx.author("GET", f"/api/artifacts/{_lesson_items(k, 0)[0]['id']}").body
     # Bài đọc chứa khối nội dung trực tiếp, không còn danh sách bài con bên trong item
@@ -72,13 +78,15 @@ def test_outline_formats_create_peer_items(ctx):
     ctx.author("POST", f"/api/kits/{kid}/outline")
     drain_jobs()
     sections = ctx.author("GET", f"/api/kits/{kid}").body["outline"]["sections"]
-    sections = [{**sections[0], "formats": ["deck", "text"]}, *sections[1:]]
+    plan = [{"type": "deck", "title": "Slide rollback", "minutes": 6}, {"type": "text", "title": "Đọc kỹ", "minutes": 8}]
+    sections = [{**sections[0], "plan": plan}, *sections[1:]]
     assert ctx.author("PATCH", f"/api/kits/{kid}", {"outline": {"sections": sections}}).status == 200
     assert ctx.author("POST", f"/api/kits/{kid}/generate").status == 200
     drain_jobs()
     k = ctx.author("GET", f"/api/kits/{kid}").body
-    # bài không bắt buộc có Bài đọc đứng đầu: thứ tự item theo formats tác giả chọn
+    # bài không bắt buộc có Bài đọc đứng đầu: thứ tự item theo kế hoạch tác giả sửa
     assert [i["type"] for i in _lesson_items(k, 0)] == ["deck", "text"]
+    assert [i["title"] for i in _lesson_items(k, 0)] == ["Slide rollback", "Đọc kỹ"]
     assert all(i["status"] == "draft" for i in _lesson_items(k, 0))
 
 
@@ -89,7 +97,7 @@ def test_items_in_a_lesson_are_peers_grounded_in_sources(ctx):
     deck = ctx.author("POST", f"/api/lessons/{lid}/items", {"type": "deck", "title": "Chuẩn bị trong 5 phút", "summary": "Tóm tắt bằng slide", "ai": True})
     assert deck.status == 200
     drain_jobs()
-    items = _lesson_items(ctx.author("GET", f"/api/kits/{kid}").body, 0)
+    items = _taught(ctx.author("GET", f"/api/kits/{kid}").body, 0)
     assert [i["type"] for i in items] == ["text", "deck"]
     d = ctx.author("GET", f"/api/artifacts/{deck.body['id']}").body
     assert d["slides"] and d["lessonId"] == lid and d["summary"] == "Tóm tắt bằng slide"
@@ -127,7 +135,7 @@ def test_ai_adds_a_block_from_sources(ctx):
     r = ctx.author("POST", f"/api/artifacts/{item['id']}/ai-block", {"instruction": "các bước rollback và thời hạn"})
     assert r.status == 200 and r.body.get("id") and r.body.get("t")
     assert ctx.reviewer("POST", f"/api/artifacts/{item['id']}/ai-block", {"instruction": "x x x"}).status == 403
-    deck = _lesson_items(k, 0)[1]
+    deck = _taught(k, 0)[1]
     assert ctx.author("POST", f"/api/artifacts/{deck['id']}/ai-block", {"instruction": "thêm khối"}).status == 400
 
 
@@ -149,8 +157,8 @@ def test_cannot_read_missing_kit(ctx):
 
 
 def test_empty_outline_fails_the_job_instead_of_looping(ctx, monkeypatch):
-    from app.modules.courses import drafts
-    monkeypatch.setattr(drafts, "draft_outline", lambda *_: {"sections": []})
+    from app.modules.courses import plan_ai
+    monkeypatch.setattr(plan_ai, "draft_plan", lambda *_: [])
     kid = ctx.author("POST", "/api/kits", {"goal": "Tạo khóa FastAPI cơ bản cho người mới"}).body["id"]
     drain_jobs()
     job = ctx.author("POST", f"/api/kits/{kid}/outline").body["jobId"]

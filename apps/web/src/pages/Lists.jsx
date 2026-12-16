@@ -70,7 +70,7 @@ export function Library() {
       {(tab === 'kits' || tab === 'arts') && <div className="mt-5 flex w-[360px] items-center gap-2 rounded-lg border border-line px-3"><Search size={15} className="text-neutral-400" /><input value={q} onChange={(e) => setQ(e.target.value)} className="h-9 flex-1 text-[14px] outline-none" placeholder="Tìm theo tên" /></div>}
       {kits.isLoading && (tab === 'kits' || tab === 'arts') && <div className="mt-6"><Spinner /></div>}
       {tab === 'kits' && <div className="mt-5 grid grid-cols-3 gap-5">{list.map((k) => (
-        <button key={k.id} onClick={() => nav(k.stage === 'details' ? `/kit/${k.id}/details` : k.stage === 'outline' ? `/kit/${k.id}/outline` : `/kit/${k.id}`)} className="card overflow-hidden text-left transition hover:shadow-pop">
+        <button key={k.id} onClick={() => nav(k.stage === 'details' ? `/kit/${k.id}/details` : k.stage === 'outline' ? `/kit/${k.id}/plan` : `/kit/${k.id}`)} className="card overflow-hidden text-left transition hover:shadow-pop">
           <Thumb img={k.artifacts[0]?.img ?? k.img} className="h-36" />
           <div className="p-4"><div className="flex items-center gap-1.5 text-[13px] font-medium"><Box size={14} className="text-emerald-600" />Khóa học · {k.stage === 'ready' ? `${k.artifacts.length} tài liệu` : 'đang soạn'}</div><div className="mt-1.5 text-[16px] font-semibold">{k.title}</div><div className="mt-1 text-[13px] text-neutral-500">Cập nhật {k.updated}{k.createdBy ? ` · ${k.createdBy}` : ''}</div>{k.stage === 'ready' && <div className="mt-2"><ReviewBadge review={k.review} /></div>}</div>
         </button>))}</div>}

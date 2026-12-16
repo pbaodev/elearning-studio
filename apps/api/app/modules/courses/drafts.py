@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from app.adapters.ai import ai_json
 from app.modules.courses import schemas as S
+from app.modules.courses.duration import NARRATION_WPM, READING_WPM
 from app.modules.courses.schemas import NULL_BLOCK
 from app.modules.sources.service import Hit
 
@@ -45,6 +46,8 @@ class KitBrief:
     skillName: str
     level: int
     practice: str
+    targetMinutes: int = 60
+    notes: tuple[str, ...] = ()
 
 
 def brief_text(k: KitBrief) -> str:
@@ -55,7 +58,8 @@ Mô tả: {k.goal}
 Mục tiêu: {'; '.join(k.goals)}
 Điều cần nhớ: {'; '.join(k.takeaways)}
 Kỹ năng: {k.skillName}, khóa đưa người học tới mức {k.level} (1 biết khái niệm, 2 làm được khi có hướng dẫn, 3 làm độc lập)
-Lượng luyện tập: {practice}"""
+Lượng luyện tập: {practice}
+Thời lượng mục tiêu cả khóa: {k.targetMinutes} phút""" + (f"\nNgười soạn trả lời thêm: {'; '.join(k.notes)}" if k.notes else "")
 
 
 def hits_text(hits: list[Hit]) -> str:
@@ -115,11 +119,22 @@ def draft_outline(org_id: str, kit: KitBrief, hits: list[Hit], digest: str = "")
     )
 
 
+def _length_hint(type_: str | None, minutes: int) -> str:
+    """độ dài cần viết để thời lượng ước tính (duration.py) khớp kế hoạch: bài đọc 200 từ/phút, lời đọc slide / video 140 từ/phút"""
+    if type_ == "text":
+        return f" - viết khoảng {minutes * READING_WPM} từ nội dung"
+    if type_ in ("deck", "video"):
+        return f" - tổng lời đọc khoảng {minutes * NARRATION_WPM} từ"
+    return " (viết vừa đủ cho thời lượng này)"
+
+
 def item_context(item: dict) -> str:
     """Item cần soạn và các item khác trong cùng bài (để nối tiếp, bổ trợ chứ không lặp lại)"""
     points = "\n".join(f"  - {x}" for x in item.get("points") or [])
     others = "\n".join(f"  - {x}" for x in item.get("siblings") or [])
-    return (f"Bài học: {item.get('lesson') or item['title']}\nItem cần soạn: {item['title']}\nMục đích của item: {item['summary'] or item['title']}"
+    minutes = item.get("minutes")
+    length = f"\nThời lượng dự kiến: khoảng {minutes} phút học{_length_hint(item.get('type'), minutes)}" if minutes else ""
+    return (f"Bài học: {item.get('lesson') or item['title']}\nItem cần soạn: {item['title']}\nMục đích của item: {item['summary'] or item['title']}{length}"
             + (f"\nÝ chính item cần dạy:\n{points}" if points else "")
             + (f"\nCác item khác trong bài (người học cũng học các item này; nối tiếp hoặc bổ trợ, không viết lại cùng nội dung):\n{others}" if others else ""))
 

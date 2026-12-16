@@ -64,8 +64,8 @@ Không có Module, không có Master Content. Các item trong một bài là nga
 | Bước | Ai làm | Kết quả |
 |---|---|---|
 | 1. Chi tiết | AI đề xuất, người soạn sửa | Đối tượng, mục tiêu, kỹ năng và mức |
-| 2. Dàn ý bài học | AI đề xuất, người soạn sửa | Tối đa 12 bài; mỗi bài có tên, các ý chính và dạng item sẽ tạo (`formats`, 1–4 dạng, mặc định Bài đọc) |
-| 3. Soạn khóa | AI | Mỗi mục dàn ý thành một Lesson; mỗi dạng đã chọn thành một item, AI soạn từ tài liệu nguồn theo tên, mục đích và ý chính của item |
+| 2. Kế hoạch (Plan workspace, Phase 3) | AI hỏi lại, đề xuất; người soạn sửa hoặc ra lệnh | Tối đa 12 bài; mỗi bài có mục tiêu (Bloom, gắn đơn vị kiến thức), các item (dạng, tên, mục đích, số phút) và Quiz cuối bài. Xem mục 5b |
+| 3. Soạn khóa (Duyệt kế hoạch) | AI | Mỗi bài kế hoạch thành một Lesson; mỗi item kế hoạch thành một item, AI soạn từ các đoạn chứa đơn vị kiến thức của bài, độ dài theo số phút; Quiz cuối bài sinh theo ma trận |
 | 4. Course Workspace | Người soạn | Cây bài học: thêm, đổi tên, đổi thứ tự, xóa bài; mục tiêu bài; thêm item (AI soạn hoặc tạo trống), Tạo Quiz cho bài; thiết lập item; bấm item mở thẳng trình soạn của dạng đó |
 | 5. Phát hành | Người soạn | Xuất bản item sẵn sàng, chụp cả cấu trúc khóa (`course_releases.snapshot`) và ghi thay đổi so với lần trước |
 
@@ -130,6 +130,19 @@ Pipeline (mỗi bước một job `source.step`, trạng thái và điểm khôi
 - OCR cấu hình bằng `.env`: `OCR_ENGINE=tesseract|off`, `OCR_LANG=vie+eng`, `OCR_DPI=300`, `TESSERACT_CMD`. Cài: `brew install tesseract tesseract-lang` (macOS), `apt install tesseract-ocr tesseract-ocr-vie` (Ubuntu).
 - API: `GET /api/sources` (kèm `steps`), `GET /api/sources/:id` (đoạn có trang, tóm tắt), `GET /:id/structure`, `GET /:id/units`, `POST /:id/retry`, `GET /api/sources/conflicts`, `POST /api/sources/conflicts/:id/resolve`.
 
+## 5b. Kế hoạch khóa: Plan workspace (Phase 3)
+
+Luồng: Brief → câu hỏi lại → Kế hoạch (bài, mục tiêu, item, thời lượng) → Duyệt → Soạn item → Quiz → QA → Review. Code: `planning.py` (hàm thuần), `plan_ai.py` (AI + mock), `plan_service.py`, `units.py`, `qa.py`, `plan_routes.py`; giao diện `KitPlan.jsx`, `KitQa.jsx`.
+
+- **Câu hỏi lại:** sau bước chi tiết, AI hỏi tối đa 3 câu cho điều còn thiếu (thời lượng, đối tượng, trình độ, trọng tâm), có lựa chọn sẵn. Thời lượng / đối tượng đã chọn ở trang chủ thì không hỏi. Trả lời thời lượng → `details.targetMinutes`, đối tượng → `audience`, còn lại ghi vào `details.notes` và đi vào brief.
+- **Thời lượng:** mặc định 60 phút (Q4). Số bài ≈ thời lượng / 12 phút, 2–12 bài, và không quá số đơn vị kiến thức / 2. Phút khởi điểm mỗi item: Bài đọc 8, Slide 6, Video 5, Tình huống 6, Quiz 5; co giãn theo tỷ lệ trong giới hạn từng dạng (Bài đọc 3–25, Slide 3–20, Video 2–12, Tình huống 3–15, Quiz 3–15) cho tổng nằm trong ±20% mục tiêu, còn dư thì bỏ bớt item phụ (không bỏ Quiz). Sửa tay trên canvas không bị co giãn, chỉ cảnh báo.
+- **Chọn định dạng** theo loại đơn vị kiến thức của bài: khái niệm / định nghĩa / dữ kiện → Bài đọc (≥ 4 thì thêm Video, trừ khi luyện tập "Ít"); quy trình → Slide; quy định / cảnh báo ≥ 2 (hoặc luyện tập "Nhiều") → Tình huống; tối đa 3 dạng + Quiz cuối bài. Không sinh Thực hành bằng AI (Q10); Quiz cuối bài là luyện tập, không tính điểm khóa (Q3).
+- **Cảnh báo kế hoạch:** đơn vị kiến thức chưa thuộc bài nào, mục tiêu không có căn cứ, bài chưa có mục tiêu, tổng lệch quá 20%, tài liệu quá ít kiến thức cho thời lượng (≈ 4 phút nội dung mỗi đơn vị; AI không viết thêm ngoài tài liệu).
+- **Chat là lệnh, kế hoạch là nguồn sự thật:** mỗi lệnh tạo một đề xuất `plan_messages.proposal = {base, baseTarget, outline, targetMinutes, ops (JSON Patch), changes}`; giao diện hiện danh sách thay đổi, chỉ ghi khi bấm Áp dụng. Kế hoạch đã đổi sau khi đề xuất (sửa tay, áp dụng đề xuất khác) thì đề xuất cũ hiện "stale" và áp dụng trả 409 `stale_proposal`. Lệnh mock hỗ trợ: rút / tăng còn N phút, thêm bài (thực hành → Tình huống + Quiz), gộp bài, xóa bài, đổi tên bài.
+- **Trích dẫn:** item soạn từ các đoạn chứa đơn vị kiến thức của bài (`unit_hits`); `knowledgeRefs[].unitIds` và `srcRef.unitIds` ghi đơn vị nào đã dùng. `lessons.unit_ids` lưu đơn vị của bài.
+- **QA** (`GET /api/kits/:id/qa`, nút QA trong Course Workspace): mục tiêu chưa có item dạy / chưa có Quiz kiểm tra, item không trích đơn vị kiến thức, khối không nguồn, trùng tên, thời lượng item lệch kế hoạch > 20%, tổng lệch mục tiêu. Chỉ quy tắc, chưa dùng AI.
+- **API:** `GET /api/kits/:id/plan`, `PUT /api/kits/:id/plan {sections, targetMinutes}`, `POST /api/kits/:id/clarify {answers, skip}`, `POST /api/kits/:id/plan/commands {text}`, `POST /api/kits/:id/plan/messages/:mid/apply|discard`, `GET /api/kits/:id/qa`; `POST /api/kits` nhận thêm `targetMinutes`, `audience`. `/kit/:id/outline` chuyển sang `/kit/:id/plan`.
+
 ## 6. Đề kiểm tra: ma trận đề
 
 Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn dạng câu, nên trùng với ô chọn dạng câu và không nói được câu nào dễ, câu nào khó.
@@ -146,8 +159,9 @@ Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn d�
 
 ## 7. Kiểm thử
 
-- `npm test`: 126 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
-  - `test_kits.py`: dàn ý → item ngang hàng theo dạng đã chọn, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
+- `npm test`: 163 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
+  - `test_planning.py`: số bài, quy tắc chọn định dạng, co giãn thời lượng ±20% (30–120 phút), cảnh báo độ phủ / tài liệu mỏng, diff, đọc thời lượng trả lời; câu hỏi lại; kế hoạch có mục tiêu gắn đơn vị kiến thức; lệnh chat → đề xuất → áp dụng / bỏ / stale; sửa tay; duyệt → item trích `unitIds` (E2E mức API); QA liệt kê mục tiêu chưa phủ.
+  - `test_kits.py`: kế hoạch → item ngang hàng theo kế hoạch, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
   - `test_lessons.py`, `test_item_migration.py`: bài học, mục tiêu, metadata và role item, Quiz theo bài, release chụp cấu trúc và phát hiện đổi thứ tự / chuyển bài, migration Bài đọc cũ.
   - `test_documents.py`: bộ tài liệu mẫu (PDF có bảng và đoạn qua trang, DOCX, PPTX, XLSX, MD) + ảnh chụp cây cấu trúc; chunker không cắt bảng, bảng lớn chia theo dòng lặp tiêu đề, overlap, ranh giới mục; trang của câu trích; eval trích xuất (precision trích dẫn); PDF scan có / không có OCR rồi thử lại; tài liệu 300 trang lỗi giữa chừng thử lại tiếp từ phần lỗi; giới hạn trang; tìm kiếm lai (mã lỗi, gõ không dấu); trùng / mâu thuẫn và chọn nguồn; bản mới lưu trữ đơn vị cũ; tệp trùng bị từ chối.
   - `test_bank.py`: Kho đề, ma trận đề và gói QTI theo ô, từ chối ma trận trùng ô / quá lớn, đề từ khóa / từ tài liệu, dạng Đúng/Sai.

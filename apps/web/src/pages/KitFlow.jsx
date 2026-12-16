@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, ArrowRight, Info, Trash2, FileText, Plus, Sparkles, Link2, Check, AlertTriangle, RotateCw } from 'lucide-react'
+import { ChevronRight, ArrowRight, Info, FileText, Sparkles, Link2, Check, AlertTriangle, RotateCw } from 'lucide-react'
 import { useStore } from '../store'
 import { FORMATS, LEVELS } from '../data'
 import { Logo, FormatIcon, Modal, Segmented, Spinner } from '../ui'
@@ -30,7 +30,7 @@ export function KitHeader({ kit, step, saveText }) {
       </div>
       {step && (
         <div className="flex h-12 items-center justify-center gap-4 border-b border-line text-[15px]">
-          {['Chi tiết', 'Dàn ý bài học', 'Soạn khóa'].map((s, i) => (
+          {['Chi tiết', 'Kế hoạch', 'Soạn khóa'].map((s, i) => (
             <span key={s} className="flex items-center gap-4">
               <span className={i === step - 1 ? 'font-medium text-ink' : 'text-neutral-500'}>{s}</span>
               {i < 2 && <ChevronRight size={16} className="text-neutral-400" />}
@@ -48,7 +48,7 @@ export function BottomBar({ children }) {
 
 const STEPS = {
   details: ['Đọc tài liệu nguồn', 'Viết mục tiêu và đối tượng', 'Hoàn tất'],
-  outline: ['Tìm đoạn nguồn liên quan', 'Lập dàn ý các bài học', 'Hoàn tất'],
+  plan: ['Đọc đơn vị kiến thức', 'Lập kế hoạch: bài, mục tiêu, item, thời lượng', 'Hoàn tất'],
 }
 
 /** Màn chờ AI: theo dõi job thật, xong thì sang bước tiếp */
@@ -72,8 +72,8 @@ export function KitLoading() {
   const p = job?.progress ?? 5
   const at = p >= 100 ? steps.length : p >= 40 ? 1 : 0
   const retry = async () => {
-    const r = next === 'outline' ? await post(`/kits/${id}/outline`) : null
-    if (r) nav(`/kit/${id}/loading?next=outline`, { replace: true, state: { jobId: r.jobId } })
+    const r = next === 'plan' ? await post(`/kits/${id}/outline`) : null
+    if (r) nav(`/kit/${id}/loading?next=plan`, { replace: true, state: { jobId: r.jobId } })
   }
   return (
     <div className="grid h-full place-items-start justify-center pt-[14vh]">
@@ -85,12 +85,12 @@ export function KitLoading() {
             <p className="mt-2 text-[15px] text-neutral-600">{job.error || 'Có lỗi khi gọi AI.'}</p>
             <div className="mt-5 flex justify-center gap-3">
               <button className="btn-line" onClick={() => nav(`/kit/${id}/details`)}>Sửa chi tiết thủ công</button>
-              {next === 'outline' && <button className="btn-dark" onClick={retry}><RotateCw size={16} />Thử lại</button>}
+              {next === 'plan' && <button className="btn-dark" onClick={retry}><RotateCw size={16} />Thử lại</button>}
             </div>
           </div>
         ) : <>
           <div className="text-center"><Spinner size={56} w={3} /></div>
-          <h2 className="mt-6 text-center text-[22px] font-semibold">{next === 'outline' ? 'Đang lập dàn ý các bài học…' : 'Đang soạn chi tiết khóa học…'}</h2>
+          <h2 className="mt-6 text-center text-[22px] font-semibold">{next === 'plan' ? 'Đang lập kế hoạch khóa…' : 'Đang soạn chi tiết khóa học…'}</h2>
           <p className="mt-2 text-center text-[15px] text-neutral-600">{job?.message || kit.data?.title}</p>
           <div className="mt-6 h-1.5 rounded-full bg-neutral-100"><div className="h-1.5 rounded-full bg-ink transition-all duration-500" style={{ width: `${Math.max(p, 6)}%` }} /></div>
           <div className="mt-6 space-y-2.5">
@@ -159,7 +159,13 @@ export function KitDetails() {
   if (!kit) return <Loading />
   const toOutline = async () => {
     setBusy(true)
-    try { await flush(); const r = await post(`/kits/${id}/outline`); nav(`/kit/${id}/loading?next=outline`, { state: { jobId: r.jobId } }) } catch (e) { say(e.message); setBusy(false) }
+    try {
+      await flush()
+      // AI còn câu hỏi lại (thời lượng, đối tượng…) thì sang Plan workspace để trả lời trước khi lập kế hoạch
+      const p = await get(`/kits/${id}/plan`)
+      if (!p.clarify?.done && p.clarify?.questions?.length) { nav(`/kit/${id}/plan`); return }
+      const r = await post(`/kits/${id}/outline`); nav(`/kit/${id}/loading?next=plan`, { state: { jobId: r.jobId } })
+    } catch (e) { say(e.message); setBusy(false) }
   }
 
   return (
@@ -206,7 +212,7 @@ export function KitDetails() {
           <p className="mt-2 max-w-[640px] text-[15px]">Khóa gồm các bài học; mỗi bài có các hoạt động học (Learning Item) cùng cấp: Bài đọc, Slide, Video, Tình huống, Thực hành, Quiz. Mỗi item soạn từ tài liệu nguồn và bổ sung cho nhau, bài không bắt buộc có Bài đọc.</p>
           <ol className="mt-8 max-w-[680px] space-y-4">
             {[
-              ['Dàn ý bài học', 'AI đề xuất các bài và ý chính từ tài liệu nguồn. Bạn thêm, bớt, sắp lại và chọn dạng item cho từng bài.'],
+              ['Kế hoạch khóa', 'AI hỏi lại điều còn thiếu rồi đề xuất bài, mục tiêu, item và thời lượng theo kiến thức trong tài liệu. Bạn sửa trên canvas hoặc ra lệnh bằng chat, xem thay đổi rồi mới áp dụng.'],
               ['Item của từng bài', 'AI soạn các item đã chọn, mỗi đoạn ghi nguồn. Bạn sửa và mời chuyên gia review.'],
               ['Kiểm tra', 'Thêm Kiểm tra nhanh hoặc Kiểm tra cuối bài vào từng bài; Đánh giá cuối khóa nằm ở bài cuối.'],
             ].map(([t, d], i) => (
@@ -217,102 +223,7 @@ export function KitDetails() {
         </section>
       </div>
       <BottomBar>
-        <button className="btn-dark h-12 px-6 text-[16px]" disabled={busy} onClick={toOutline}>{busy ? <Spinner size={18} w={2} /> : <>Lập dàn ý bài học<ArrowRight size={18} /></>}</button>
-      </BottomBar>
-    </div>
-  )
-}
-
-const MAX_LESSONS = 12
-const MAX_FORMATS = 4
-
-/** Dạng item AI soạn cho một bài của dàn ý; thứ tự bấm chọn là thứ tự item trong bài */
-function FormatChips({ value, onChange }) {
-  const toggle = (k) => {
-    if (value.includes(k)) { if (value.length > 1) onChange(value.filter((x) => x !== k)) } else if (value.length < MAX_FORMATS) onChange([...value, k])
-  }
-  return (
-    <div className="mt-1.5 flex flex-wrap gap-1.5">{GEN_FORMATS.map((k) => {
-      const at = value.indexOf(k)
-      return <button key={k} type="button" aria-pressed={at >= 0} onClick={() => toggle(k)} className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] ${at >= 0 ? 'border-ink bg-neutral-50 font-semibold' : 'border-line text-neutral-500 hover:bg-neutral-50'}`}><FormatIcon type={k} size={16} r={4} />{FORMATS[k].name}{at >= 0 && value.length > 1 && <span className="text-neutral-400">{at + 1}</span>}</button>
-    })}</div>
-  )
-}
-const copy = (secs) => secs.map((x) => ({ ...x, items: [...x.items] }))
-
-/** Dàn ý các bài học sửa tại chỗ: bấm vào dòng nào sửa dòng đó, Enter thêm ý, lưu ngay */
-function OutlineLessons({ sections, onChange }) {
-  const set = (fn) => onChange(fn(copy(sections)))
-  const move = (i, d) => set((x) => { const [y] = x.splice(i, 1); x.splice(i + d, 0, y); return x })
-  return (
-    <div className="card divide-y divide-line">
-      {sections.map((s, i) => (
-        <div key={i} className="group/l flex gap-4 px-5 py-4">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink text-[15px] font-semibold text-white">{String(i + 1).padStart(2, '0')}</span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[17px] font-semibold">
-              <Editable value={s.t} className="block flex-1" placeholder={`Tên bài ${i + 1}`} onChange={(v) => set((x) => { x[i].t = v; return x })} />
-              <span className="flex opacity-0 transition group-hover/l:opacity-100">
-                <button disabled={i === 0} onClick={() => move(i, -1)} className="icon-btn h-7 w-7 disabled:opacity-30" title="Lên"><ChevronDown size={15} className="rotate-180" /></button>
-                <button disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xuống"><ChevronDown size={15} /></button>
-                <button disabled={sections.length === 1} onClick={() => set((x) => x.filter((_, j) => j !== i))} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xóa bài"><Trash2 size={15} /></button>
-              </span>
-            </div>
-            <FormatChips value={s.formats ?? ['text']} onChange={(v) => set((x) => { x[i].formats = v; return x })} />
-            <div className="mt-1.5 border-l-2 border-line pl-3"><EditableList items={s.items.length ? s.items : ['']} placeholder="Ý chính" itemClass="block py-0.5 text-[15px]" onChange={(v) => set((x) => { x[i].items = v; return x })} render={(el) => <div className="flex gap-2 text-neutral-700"><span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-neutral-400" />{el}</div>} /></div>
-          </div>
-        </div>
-      ))}
-      {sections.length < MAX_LESSONS && <button onClick={() => set((x) => [...x, { t: '', items: [''], formats: ['text'] }])} className="flex w-full items-center gap-2 px-5 py-3.5 text-[15px] font-medium text-neutral-600 hover:bg-neutral-50"><Plus size={16} />Thêm bài học</button>}
-    </div>
-  )
-}
-
-export function KitOutline() {
-  const { id } = useParams(); const nav = useNavigate()
-  const { say } = useStore()
-  const qc = useQueryClient()
-  const { doc: kit, up, saveState, flush } = useKit(id)
-  const skills = useSkills()
-  const [det, setDet] = useState(false)
-  const [busy, setBusy] = useState(false)
-  if (!kit) return <Loading />
-  const sections = kit.outline?.sections ?? []
-  const named = sections.filter((x) => x.t.trim())
-  const gen = async () => {
-    setBusy(true)
-    try {
-      await flush()
-      if (!sections.length) { const r = await post(`/kits/${id}/outline`); nav(`/kit/${id}/loading?next=outline`, { state: { jobId: r.jobId } }); return }
-      await post(`/kits/${id}/generate`)
-      qc.invalidateQueries({ queryKey: ['kits'] }); qc.invalidateQueries({ queryKey: ['kit', id] })
-      nav(`/kit/${id}`)
-    } catch (e) { say(e.message); setBusy(false) }
-  }
-  return (
-    <div className="min-h-full pb-28">
-      <KitHeader kit={kit} step={2} saveText={saveLabel(saveState)} />
-      <section className="mx-auto max-w-[820px] px-8 py-7">
-        <h2 className="text-[28px] font-semibold">Rà dàn ý bài học</h2>
-        <p className="mt-1 text-[15px]">Các bài và ý chính AI đề xuất từ tài liệu nguồn. Sửa cho khớp mục tiêu và chọn dạng item của từng bài; AI soạn từng item từ tài liệu nguồn.</p>
-        <div className="card mt-6">
-          <button onClick={() => setDet(!det)} className="flex w-full items-center gap-3 px-5 py-3.5 text-[16px]">{det ? <ChevronDown size={18} /> : <ChevronRight size={18} />}Chi tiết đào tạo</button>
-          {det && <div className="grid grid-cols-2 gap-4 border-t border-line px-5 py-4 text-[14px]">
-            <div><b>Đối tượng</b><p className="mt-1">{kit.audience}</p></div>
-            <div><b>Kỹ năng</b><p className="mt-1">{skills.find((s) => s.id === kit.skill)?.name ?? 'Chưa chọn'} · đưa tới mức {kit.level}</p></div>
-            <div><b>Mục tiêu</b>{kit.goals.map((g) => <p key={g}>· {g}</p>)}</div>
-            <div><b>Chỉ số thành công</b>{kit.metrics.map((g) => <p key={g}>· {g}</p>)}</div>
-          </div>}
-        </div>
-        <div className="mt-8">
-          {sections.length
-            ? <OutlineLessons sections={sections} onChange={(v) => up((x) => { x.outline = { sections: v } })} />
-            : <div className="card p-6 text-[15px] text-neutral-600">Chưa có dàn ý. Bấm <b>Lập dàn ý</b> để AI đề xuất các bài học.</div>}
-        </div>
-      </section>
-      <BottomBar>
-        {sections.length > 0 && <span className="mr-auto text-[14px] text-neutral-600">{named.length} bài học</span>}
-        <button className="btn-dark h-12 px-6 text-[16px]" disabled={busy || (sections.length > 0 && !named.length)} onClick={gen}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={18} className="text-violet-300" />{sections.length ? 'Tạo khóa học' : 'Lập dàn ý'}</>}</button>
+        <button className="btn-dark h-12 px-6 text-[16px]" disabled={busy} onClick={toOutline}>{busy ? <Spinner size={18} w={2} /> : <>Lập kế hoạch khóa<ArrowRight size={18} /></>}</button>
       </BottomBar>
     </div>
   )

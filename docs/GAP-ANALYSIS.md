@@ -335,6 +335,7 @@ Mỗi phase kết thúc khi qua đủ acceptance criteria và toàn bộ test (c
 - Pipeline mục 6; ước lượng thời lượng; chọn định dạng; Plan workspace dạng chat + canvas có diff; bỏ Master Content trên UI.
 - **AC:** từ prompt + tài liệu ra outline có objective từng bài, thời lượng tổng lệch không quá ±20% so với mục tiêu; một lệnh chat ("thêm bài thực hành", "rút còn 45 phút") tạo diff áp dụng được; mọi item sinh ra có trích dẫn tới knowledge unit; báo cáo QA liệt kê objective chưa được phủ.
 - **Test:** unit cho bộ ước lượng và quy tắc chọn định dạng; integration với AI mock tất định; E2E: luồng prompt → plan → duyệt → sinh → mở item.
+- **Tiến độ (16/12/2026):** xong câu hỏi lại (Clarify), kế hoạch có mục tiêu Bloom gắn đơn vị kiến thức, số bài theo thời lượng và lượng kiến thức, chọn định dạng theo loại kiến thức, co giãn thời lượng ±20%, Plan workspace chat + canvas (đề xuất → diff → Áp dụng / Bỏ qua, phát hiện đề xuất cũ), "Duyệt kế hoạch" thay "Tạo khóa học", item trích `unitIds`, báo cáo QA. Migration `0008`, test `test_planning.py`. Chưa làm: QA bằng AI, E2E Playwright (đang E2E mức API + kiểm tay trên trình duyệt). Chi tiết: [PHASE3-REPORT.md](PHASE3-REPORT.md).
 
 ### Phase 4: Đánh giá + SCORM (2 tuần)
 - Bảng Question Bank, Lesson Quiz, Final Assessment; manifest và trình học theo cây bài; QTI rút từ bank.

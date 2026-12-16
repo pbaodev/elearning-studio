@@ -13,6 +13,7 @@ from app.modules.courses.jobs import mark_failed_if_final
 from app.modules.courses.knowledge import course_knowledge, lesson_knowledge
 from app.modules.courses.schemas import QuestionType
 from app.modules.courses.service import get_kit, is_bank, set_artifact
+from app.modules.courses.units import unit_hits
 from app.modules.exams.matrix import DIFF_NAME, TYPE_NAME
 from app.modules.sources.service import Hit
 from app.shared import tables as t
@@ -116,6 +117,10 @@ def quiz_knowledge(k: dict, a: dict) -> list[Hit] | None:
     if is_bank(k) or not a["lessonId"]:
         return None
     hits = course_knowledge(k["id"]) if a["role"] == FINAL_ASSESSMENT else lesson_knowledge(a["lessonId"])
+    if not hits and a["role"] != FINAL_ASSESSMENT:
+        # Quiz soạn trước khi các item của bài xong: dùng đơn vị kiến thức kế hoạch gán cho bài
+        lesson = one(select(t.lessons.c.unitIds).where(t.lessons.c.id == a["lessonId"]))
+        hits = unit_hits(lesson["unitIds"] if lesson else [])
     return hits or None
 
 

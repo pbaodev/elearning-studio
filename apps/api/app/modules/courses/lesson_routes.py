@@ -35,6 +35,8 @@ class Objective(BaseModel):
     """Mục tiêu của bài; id trống là mục tiêu mới"""
     id: str | None = Field(None, max_length=40)
     text: Line
+    bloom: str | None = Field(None, max_length=20)
+    unitIds: list[str] = Field(default_factory=list, max_length=50)
 
 
 class NewLesson(BaseModel):

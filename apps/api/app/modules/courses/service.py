@@ -8,6 +8,7 @@ from app.adapters.ai import embed
 from app.modules.courses.drafts import KitBrief
 from app.modules.courses.duration import estimate_minutes
 from app.modules.courses.items import check_placement, default_role
+from app.modules.courses.planning import DEFAULT_TARGET_MINUTES
 from app.modules.sources.service import Hit, hybrid_search
 from app.shared import tables as t
 from app.shared.db import db, many, one, scalar
@@ -77,7 +78,7 @@ def kit_lessons(kit_id: str, arts: list[dict] | None = None) -> list[dict]:
     for x in rows:
         items = [artifact_meta(a) for a in arts if a["lessonId"] == x["id"]]
         out.append({"id": x["id"], "kind": x["kind"], "ord": x["ord"], "title": x["title"], "summary": x["summary"], "objectives": x["objectives"],
-                    "minutes": sum(i["minutes"] for i in items), "items": items})
+                    "unitIds": x["unitIds"], "minutes": sum(i["minutes"] for i in items), "items": items})
     return out
 
 
@@ -89,7 +90,7 @@ def kit_dto(k: dict) -> dict:
     return {
         "id": k["id"], "title": k["title"], "desc": k["goal"], "goalText": opt(d, "goalText", ""), "audience": opt(d, "audience", ""), "goals": opt(d, "goals", []),
         "takeaways": opt(d, "takeaways", []), "metrics": opt(d, "metrics", []), "practice": opt(d, "practice", "balanced"),
-        "outline": opt(d, "outline", {"sections": []}), "warnings": opt(d, "warnings", []),
+        "outline": opt(d, "outline", {"sections": []}), "warnings": opt(d, "warnings", []), "targetMinutes": int(d.get("targetMinutes") or DEFAULT_TARGET_MINUTES),
         "skill": k["skillId"], "level": k["level"], "stage": k["stage"], "img": k["img"], "updated": fmt(k["updatedAt"]), "updatedAt": k["updatedAt"],
         "sources": srcs, "sourceIds": k["sourceIds"], "artifacts": [artifact_meta(a) for a in arts], "job": d.get("job"), "theme": d.get("theme"), "bank": is_bank(k),
         "lessons": lessons, "minutes": sum(x["minutes"] for x in lessons),
@@ -134,7 +135,8 @@ def _skill_name(org_id: str, skill_id: str | None) -> str:
 def brief_of(k: dict) -> KitBrief:
     d = k["details"] or {}
     return KitBrief(title=k["title"], goal=k["goal"], audience=opt(d, "audience", ""), goals=opt(d, "goals", []), takeaways=opt(d, "takeaways", []), metrics=opt(d, "metrics", []),
-                    skillName=_skill_name(k["orgId"], k["skillId"]), level=k["level"] or 1, practice=opt(d, "practice", "balanced"))
+                    skillName=_skill_name(k["orgId"], k["skillId"]), level=k["level"] or 1, practice=opt(d, "practice", "balanced"),
+                    targetMinutes=int(d.get("targetMinutes") or DEFAULT_TARGET_MINUTES), notes=tuple(d.get("notes") or ()))
 
 
 def patch_kit(kit_id: str, values: dict | None = None, details: dict | None = None) -> None:

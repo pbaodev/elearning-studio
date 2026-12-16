@@ -68,12 +68,16 @@ function FileChip({ f, onRemove }) {
   )
 }
 
+// thời lượng mục tiêu cả khóa; không chọn thì AI hỏi lại (mặc định 60 phút)
+const DURATIONS = [30, 45, 60, 90]
+
 export default function Dashboard() {
   const { me } = useMe()
   const { say } = useStore()
   const qc = useQueryClient()
   const nav = useNavigate()
   const [goal, setGoal] = useState('')
+  const [minutes, setMinutes] = useState(null)
   const [files, setFiles] = useState([])
   const [how, setHow] = useState(false)
   const [pick, setPick] = useState(false)
@@ -99,7 +103,7 @@ export default function Dashboard() {
   const start = async () => {
     setStarting(true)
     try {
-      const r = await post('/kits', { goal: goal.trim(), sourceIds: files.filter((f) => f.id && !f.error).map((f) => f.id) })
+      const r = await post('/kits', { goal: goal.trim(), ...(minutes ? { targetMinutes: minutes } : {}), sourceIds: files.filter((f) => f.id && !f.error).map((f) => f.id) })
       qc.invalidateQueries({ queryKey: ['kits'] })
       nav(`/kit/${r.id}/loading`, { state: { jobId: r.jobId } })
     } catch (e) { say(e.message); setStarting(false) }
@@ -145,7 +149,12 @@ export default function Dashboard() {
           <textarea id="goal" value={goal} onChange={(e) => setGoal(e.target.value)} rows={4} maxLength={5000}
             placeholder="Ai cần học, điều gì đang thay đổi và họ cần làm gì tiếp theo…"
             className="w-full resize-none rounded-2xl bg-transparent px-5 pt-4 text-[16px] leading-relaxed outline-none placeholder:text-neutral-500" />
-          <div className="flex items-center gap-2 px-4 pb-3 text-[12px] text-neutral-400"><div className="flex-1" />{goal.length} / 5.000</div>
+          <div className="flex items-center gap-1.5 px-4 pb-3 text-[12px] text-neutral-400">
+            <span className="mr-1 text-neutral-600">Thời lượng</span>
+            {DURATIONS.map((m) => <button key={m} type="button" aria-pressed={minutes === m} onClick={() => setMinutes(minutes === m ? null : m)}
+              className={`rounded-full border px-2.5 py-0.5 text-[12px] ${minutes === m ? 'border-ink bg-ink text-white' : 'border-line text-neutral-600 hover:bg-neutral-50'}`}>{m} phút</button>)}
+            <div className="flex-1" />{goal.length} / 5.000
+          </div>
         </div>
         <button disabled={goal.trim().length < 5 || starting || uploading} onClick={start} className="mt-4 flex h-14 w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[18px] font-semibold text-white transition hover:bg-neutral-800 disabled:bg-neutral-300">
           {starting ? <Spinner size={22} w={2} /> : <><Sparkles size={19} className="text-violet-300" />Bắt đầu<ArrowRight size={20} /></>}
@@ -190,7 +199,7 @@ export default function Dashboard() {
         ) : (
           <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {recent.map(({ a, k }) => {
-              const go = () => nav(a ? `/edit/${a.id}` : k.stage === 'details' ? `/kit/${k.id}/details` : k.stage === 'outline' ? `/kit/${k.id}/outline` : `/kit/${k.id}`)
+              const go = () => nav(a ? `/edit/${a.id}` : k.stage === 'details' ? `/kit/${k.id}/details` : k.stage === 'outline' ? `/kit/${k.id}/plan` : `/kit/${k.id}`)
               return (
                 <div key={a ? a.id : k.id} className="card flex flex-col overflow-hidden transition hover:shadow-pop">
                   <button onClick={go} className="text-left">

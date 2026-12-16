@@ -21,7 +21,7 @@ from app.shared.db import db, many, one
 DEMO_PASSWORD = "demo1234"
 P = json.loads((Path(__file__).parent / "seed-data" / "prototype.json").read_text(encoding="utf-8"))
 META_KEYS = {"id", "kitId", "type", "title", "summary", "status", "updated", "img", "viewers", "sessions", "done", "link", "tutor"}
-TABLES = ("orgs, users, sessions, skills, sources, doc_pages, doc_nodes, source_chunks, knowledge_units, knowledge_conflicts, kits, lessons, images, artifacts, course_releases, artifact_versions, kit_reviews, review_comments, "
+TABLES = ("orgs, users, sessions, skills, sources, doc_pages, doc_nodes, source_chunks, knowledge_units, knowledge_conflicts, kits, lessons, plan_messages, images, artifacts, course_releases, artifact_versions, kit_reviews, review_comments, "
           "notifications, lms_exports, jobs, ai_usage, audit_logs")
 
 

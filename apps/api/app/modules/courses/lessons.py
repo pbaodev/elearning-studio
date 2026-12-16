@@ -20,13 +20,15 @@ def get_lesson(org_id: str, lesson_id: str) -> dict:
 
 def objectives_of(items: list[dict]) -> list[dict]:
     """Mục tiêu bài dạng {id, text}; mục tiêu mới được cấp id, mục tiêu cũ giữ id để item vẫn tham chiếu đúng"""
-    return [{"id": x.get("id") or uid("o"), "text": x["text"].strip()} for x in items if x["text"].strip()]
+    return [{"id": x.get("id") or uid("o"), "text": x["text"].strip(), **({"bloom": x["bloom"]} if x.get("bloom") else {}),
+             **({"unitIds": x["unitIds"]} if x.get("unitIds") else {})} for x in items if x["text"].strip()]
 
 
-def create_lesson(k: dict, title: str, summary: str = "", kind: str = "lesson", objectives: list[dict] | None = None) -> dict:
+def create_lesson(k: dict, title: str, summary: str = "", kind: str = "lesson", objectives: list[dict] | None = None,
+                  unit_ids: list[str] | None = None) -> dict:
     last = scalar(select(func.max(_l.ord)).where(_l.kitId == k["id"]))
     return one(t.lessons.insert().values(orgId=k["orgId"], kitId=k["id"], ord=(last or 0) + 1, kind=kind, title=title, summary=summary,
-                                         objectives=objectives_of(objectives or [])).returning(t.lessons))  # type: ignore[return-value]
+                                         objectives=objectives_of(objectives or []), unitIds=unit_ids or []).returning(t.lessons))  # type: ignore[return-value]
 
 
 def assessment_lesson(k: dict) -> dict:

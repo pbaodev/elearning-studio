@@ -88,10 +88,25 @@ def course_knowledge(kit_id: str) -> list[Hit]:
     return _taught(_a.kitId == kit_id)
 
 
-def knowledge_refs(hits: list[Hit]) -> list[dict]:
-    """Đoạn tài liệu nguồn item dựa vào (không trùng), ghi vào artifacts.knowledge_refs"""
+def knowledge_refs(hits: list[Hit], units: dict[str, list[str]] | None = None) -> list[dict]:
+    """Đoạn tài liệu nguồn item dựa vào (không trùng), kèm trang và các đơn vị kiến thức trong đoạn; ghi vào artifacts.knowledge_refs"""
     seen: dict[str, dict] = {}
     for h in hits:
         if h.sourceId and h.id not in seen:
-            seen[h.id] = {"sourceId": h.sourceId, "chunkId": h.id, "section": h.section, "version": h.version}
+            seen[h.id] = {"sourceId": h.sourceId, "chunkId": h.id, "section": h.section, "version": h.version,
+                          **({"pageStart": h.pageStart, "pageEnd": h.pageEnd} if h.pageStart else {}),
+                          **({"unitIds": (units or {})[h.id]} if (units or {}).get(h.id) else {})}
     return list(seen.values())
+
+
+def with_unit_ids(content: object, units: dict[str, list[str]]) -> object:
+    """Gắn id đơn vị kiến thức vào mọi trích nguồn (srcRef) của nội dung theo đoạn nguồn được trích"""
+    if isinstance(content, list):
+        return [with_unit_ids(x, units) for x in content]
+    if not isinstance(content, dict):
+        return content
+    out = {k: with_unit_ids(v, units) for k, v in content.items()}
+    ref = out.get("srcRef")
+    if isinstance(ref, dict) and units.get(ref.get("chunkId")):
+        out["srcRef"] = {**ref, "unitIds": units[ref["chunkId"]]}
+    return out

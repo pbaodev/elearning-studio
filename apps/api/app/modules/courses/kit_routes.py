@@ -6,11 +6,14 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select, update
 
 from app.modules.courses.drafts import suggest_plan_item
-from app.modules.courses.items import TYPE_NAMES
+from app.modules.courses.items import LESSON_QUIZ, TYPE_NAMES
 from app.modules.courses.lessons import create_lesson
+from app.modules.courses.plan_routes import MAX_TARGET, MIN_TARGET, PlanItem, PlanObjective
+from app.modules.courses.planning import QUIZ
 from app.modules.courses.schemas import GenType
-from app.modules.courses.service import brief_of, create_artifact, get_kit, kit_dto, list_kits, patch_kit
+from app.modules.courses.service import brief_of, create_artifact, get_kit, kit_dto, list_kits, patch_kit, set_artifact
 from app.modules.courses.source_changes import source_changes
+from app.modules.exams.spec import ExamSpec, MatrixCell, exam_plan
 from app.shared import tables as t
 from app.shared.audit import audit
 from app.shared.auth import AuthUser, require_editor
@@ -27,17 +30,26 @@ GOAL_PREVIEW = 60
 
 
 MAX_LESSONS = 12
+MIN_QUIZ_QUESTIONS, MAX_QUIZ_QUESTIONS = 3, 10  # Quiz cuối bài: số câu theo thời lượng dự kiến (1 phút / câu)
 
 
 class OutlineSection(BaseModel):
-    """Một bài trong dàn ý: tên bài, các ý chính, các Learning Item sẽ tạo (mặc định một Bài đọc; Phase 3 để AI chọn định dạng)"""
+    """Một bài trong dàn ý: tên bài, các ý chính, mục tiêu, đơn vị kiến thức và kế hoạch Learning Item (plan); formats là bản cũ"""
+    id: str | None = Field(None, max_length=40)
     t: str = Field(max_length=200)
+    summary: str = Field("", max_length=1000)
     items: list[Line] = Field(default_factory=list, max_length=12)
     formats: list[GenType] = Field(default_factory=lambda: ["text"], min_length=1, max_length=4)
+    objectives: list[PlanObjective] = Field(default_factory=list, max_length=10)
+    unitIds: list[str] = Field(default_factory=list, max_length=200)
+    plan: list[PlanItem] = Field(default_factory=list, max_length=12)
 
 
 class Outline(BaseModel):
     sections: list[OutlineSection] = Field(max_length=MAX_LESSONS)
+    unassigned: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    totalMinutes: int | None = None
 
 
 class Theme(BaseModel):
@@ -51,6 +63,8 @@ class NewKit(BaseModel):
     sourceIds: list[str] = Field(default_factory=list, max_length=20)
     skillId: str | None = None
     level: int | None = Field(None, ge=1, le=3)
+    targetMinutes: int | None = Field(None, ge=MIN_TARGET, le=MAX_TARGET)
+    audience: str | None = Field(None, max_length=3000)
 
 
 class PatchKit(BaseModel):
@@ -64,6 +78,7 @@ class PatchKit(BaseModel):
     skill: str | None = None
     level: int | None = Field(None, ge=1, le=3)
     outline: Outline | None = None
+    targetMinutes: int | None = Field(None, ge=MIN_TARGET, le=MAX_TARGET)
     sourceIds: list[str] | None = Field(None, max_length=20)
     warnings: list[str] | None = None
     theme: Theme | None = None
@@ -96,13 +111,18 @@ def kit(kit_id: str, u: Editor) -> dict:
     return kit_dto(get_kit(u.org_id, kit_id))
 
 
+def _initial_details(body: NewKit) -> dict:
+    extra = {"targetMinutes": body.targetMinutes, "audienceHint": body.audience}
+    return {"goalText": body.goal, **{key: v for key, v in extra.items() if v}}
+
+
 @router.post("")
 def create(body: NewKit, u: Editor) -> dict:
     """Tạo khóa từ mô tả mục tiêu + tài liệu nguồn: AI soạn chi tiết ở job nền"""
     if body.skillId:
         _assert_skill(u.org_id, body.skillId)
     k = one(t.kits.insert().values(orgId=u.org_id, title=body.goal[:GOAL_PREVIEW], goal=body.goal, sourceIds=_own_sources(u.org_id, body.sourceIds), createdBy=u.id,
-                                   skillId=body.skillId, level=body.level, details={"goalText": body.goal}).returning(t.kits))
+                                   skillId=body.skillId, level=body.level, details=_initial_details(body)).returning(t.kits))
     job = enqueue(u.org_id, "kit.draft", {"kitId": k["id"]}, u.id)
     patch_kit(k["id"], details={"job": job["id"]})
     audit(u, "kit.create", k["id"])
@@ -121,7 +141,7 @@ def patch(kit_id: str, body: PatchKit, u: Editor) -> dict:
     for key, col in (("title", "title"), ("desc", "goal"), ("skill", "skillId"), ("img", "img"), ("level", "level")):
         if key in b and (b[key] is not None or key == "skill"):
             values[col] = b[key]
-    details = {key: b[key] for key in ("theme", "audience", "goals", "takeaways", "metrics", "practice", "outline", "warnings") if b.get(key) is not None}
+    details = {key: b[key] for key in ("theme", "audience", "goals", "takeaways", "metrics", "practice", "outline", "warnings", "targetMinutes") if b.get(key) is not None}
     patch_kit(k["id"], values, details)
     return kit_dto(get_kit(u.org_id, k["id"]))
 
@@ -154,6 +174,43 @@ def plan_item(kit_id: str, body: PlanItemRequest, u: Editor) -> dict:
     return {"type": body.type, **suggest_plan_item(u.org_id, brief_of(k), body.type, body.instruction)}
 
 
+def _plan_items(sec: dict) -> list[dict]:
+    """Item của bài theo kế hoạch; dàn ý cũ (chỉ có formats) thì mỗi dạng một item"""
+    if sec.get("plan"):
+        return sec["plan"]
+    title = sec["t"].strip() or "Bài học"
+    return [{"type": f, "title": title if i == 0 else f"{TYPE_NAMES[f]}: {title}", "purpose": "", "objectiveIds": []}
+            for i, f in enumerate(dict.fromkeys(sec.get("formats") or ["text"]))]
+
+
+def _generate_lesson(k: dict, sec: dict, u: AuthUser) -> list[str]:
+    """Một bài của kế hoạch: bài học (mục tiêu, unit căn cứ) và các item; Quiz cuối bài soạn theo ma trận sau các item khác"""
+    title = sec["t"].strip() or "Bài học"
+    points = [x for x in sec.get("items") or [] if x]
+    lesson = create_lesson(k, title, sec.get("summary") or "; ".join(points), objectives=sec.get("objectives") or [], unit_ids=sec.get("unitIds") or [])
+    oids = {o["id"] for o in lesson["objectives"]}
+    ids = []
+    for it in _plan_items(sec):
+        objectives = [o for o in it.get("objectiveIds") or [] if o in oids]
+        if it["type"] == QUIZ:
+            questions = max(MIN_QUIZ_QUESTIONS, min(MAX_QUIZ_QUESTIONS, int(it.get("minutes") or MIN_QUIZ_QUESTIONS)))
+            spec = ExamSpec(title=it["title"], focus=title, matrix=[MatrixCell(type="mc", level=1, count=questions)], reserve=1, mode="practice",
+                            minutes=max(5, questions))
+            a = create_artifact(k, {**exam_plan(k, spec), "minutes": it.get("minutes"), "unitIds": sec.get("unitIds") or []}, lesson_id=lesson["id"],
+                                role=LESSON_QUIZ)
+            kind = "exam.generate"
+        else:
+            plan = {"type": it["type"], "title": it["title"], "summary": it.get("purpose") or lesson["summary"], "points": points,
+                    "minutes": it.get("minutes"), "unitIds": sec.get("unitIds") or [], "objectiveIds": objectives}
+            a = create_artifact(k, plan, lesson_id=lesson["id"])
+            kind = "artifact.generate"
+        if objectives:
+            set_artifact(a["id"], objectiveIds=objectives)
+        enqueue(u.org_id, kind, {"artifactId": a["id"]}, u.id)
+        ids.append(a["id"])
+    return ids
+
+
 @router.post("/{kit_id}/generate")
 def generate(kit_id: str, u: Editor) -> dict:
     """Mỗi mục dàn ý thành một bài học với các Learning Item đã chọn; AI soạn từng item (mỗi item một job)"""
@@ -165,17 +222,7 @@ def generate(kit_id: str, u: Editor) -> dict:
     locked = one(update(t.kits).where(_k.id == k["id"], _k.stage.in_(["details", "outline"])).values(stage="generating", updatedAt=t.func_now()).returning(_k.id))
     if not locked:
         raise conflict("Khóa này đã được tạo nội dung")
-    ids = []
-    for sec in sections:
-        title = sec["t"].strip() or "Bài học"
-        points = [x for x in sec.get("items") or [] if x]
-        lesson = create_lesson(k, title, "; ".join(points))
-        formats = list(dict.fromkeys(sec.get("formats") or ["text"]))
-        for i, fmt_ in enumerate(formats):
-            plan = {"type": fmt_, "title": title if i == 0 else f"{TYPE_NAMES[fmt_]}: {title}", "summary": lesson["summary"], "points": points}
-            a = create_artifact(k, plan, lesson_id=lesson["id"])
-            enqueue(u.org_id, "artifact.generate", {"artifactId": a["id"]}, u.id)
-            ids.append(a["id"])
+    ids = [x for sec in sections for x in _generate_lesson(k, sec, u)]
     patch_kit(k["id"], {"stage": "ready"})
     audit(u, "kit.generate", k["id"], {"lessons": len(sections), "items": len(ids)})
     return {"artifactIds": ids}

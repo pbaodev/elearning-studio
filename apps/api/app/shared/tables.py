@@ -214,6 +214,21 @@ lessons = Table(
     Column("objectives", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     _ts("created_at", "createdAt"),
     _ts("updated_at", "updatedAt"),
+    # knowledge unit làm căn cứ của bài (Plan workspace gán); item trong bài soạn từ các unit này
+    Column("unit_ids", JSONB, key="unitIds", nullable=False, server_default=text("'[]'::jsonb")),
+)
+
+# Plan workspace: tin nhắn chat; tin của AI mang đề xuất thay đổi kế hoạch (proposal) chờ người soạn áp dụng
+plan_messages = Table(
+    "plan_messages", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("kit_id", "kitId", "kits.id", nullable=False, ondelete="CASCADE"),
+    Column("role", Text, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("proposal", JSONB),
+    Column("status", Text),
+    _fk("created_by", "createdBy", "users.id"),
+    _ts("created_at", "createdAt"),
 )
 
 # Learning Item: một đơn vị nội dung / hoạt động học trong một bài. lessonId trống: đề trong Kho đề (khóa ẩn).

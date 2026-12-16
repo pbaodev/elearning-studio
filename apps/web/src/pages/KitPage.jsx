@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Target, TrendingUp, FileWarning, ArrowRight, Link2, Trash2, PackageOpen, Palette, MessageSquare, Rocket } from 'lucide-react'
+import { Target, TrendingUp, FileWarning, ArrowRight, Link2, Trash2, PackageOpen, Palette, MessageSquare, Rocket, ShieldCheck } from 'lucide-react'
 import { useStore } from '../store'
 import { Spinner, Modal, Tip } from '../ui'
 import { KitHeader, AddArtifact, useKit, useSkills } from './KitFlow'
@@ -12,6 +12,7 @@ import { ReviewBadge } from './Review'
 import { KitThemeModal } from './KitTheme'
 import { LessonTree, ItemSettings } from './LessonTree'
 import { Releases } from './Releases'
+import { KitQaModal } from './KitQa'
 import { Editable, EditableList } from '../edit'
 import { saveLabel } from '../hooks'
 import { get, post, patch, del } from '../api'
@@ -40,6 +41,7 @@ export default function KitPage() {
   const [exam, setExam] = useState(null)
   const [settings, setSettings] = useState(null)
   const [theme, setTheme] = useState(false)
+  const [qa, setQa] = useState(false)
   if (!kit) return <div className="grid h-full place-items-center"><Spinner /></div>
   // đề trong Kho đề tạo từ tài liệu: không phải khóa học, về Kho đề
   if (kit.bank) return <Navigate to="/library?tab=exams" replace />
@@ -100,6 +102,7 @@ export default function KitPage() {
     <div className="min-h-full pb-24">
       <KitHeader kit={kit} saveText={saveLabel(saveState)} />
       <div className="fixed right-5 top-2.5 z-40 flex items-center gap-1">
+        <button onClick={() => setQa(true)} className="btn-line btn-sm mr-1 h-9"><ShieldCheck size={15} />QA</button>
         <button onClick={() => setTheme(true)} className="btn-line btn-sm mr-1 h-9"><Palette size={15} />Giao diện</button>
         <button onClick={() => nav(`/review/${id}`)} className="btn-line btn-sm mr-1 h-9"><MessageSquare size={15} />Review{review?.open > 0 && <span className="ml-0.5 rounded-full bg-brand px-1.5 text-[11px] font-semibold text-white">{review.open}</span>}</button>
         <button onClick={() => setExporting(true)} className="btn-dark btn-sm mr-1 h-9"><PackageOpen size={15} />Xuất khóa học</button>
@@ -142,6 +145,7 @@ export default function KitPage() {
       </div>
 
       <PublishModal open={!!share} art={share} onClose={() => setShare(null)} onChanged={() => { live.refetch(); reload(); qc.invalidateQueries({ queryKey: ['kits'] }) }} />
+      <KitQaModal open={qa} kitId={id} onClose={() => setQa(false)} onOpenItem={(aid) => nav(`/edit/${aid}`)} />
       <KitThemeModal open={theme} kit={kit} onClose={() => setTheme(false)} onSave={(v) => { up((k) => { k.theme = v.theme; k.img = v.img }); say('Đã lưu giao diện khóa') }} />
       <KitExportModal open={exporting} kit={kit} onClose={() => setExporting(false)} onChanged={() => { live.refetch(); reload() }} />
       <ExamCreateModal open={!!exam} kit={kit} lesson={exam?.lesson ?? null} onClose={() => setExam(null)} onCreated={() => live.refetch()} />

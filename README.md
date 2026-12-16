@@ -72,7 +72,7 @@ Người soạn                              Reviewer                      LMS c
 ──────────                              ────────                      ───────────
 Tải tài liệu nguồn
 Nhập mục tiêu → AI soạn chi tiết
-→ dàn ý bài học (chọn dạng item cho từng bài) → AI soạn từng item từ tài liệu nguồn (có trích nguồn)
+→ AI hỏi lại điều còn thiếu → kế hoạch khóa (bài, mục tiêu, item, thời lượng; sửa trên canvas hoặc ra lệnh bằng chat) → Duyệt kế hoạch → AI soạn từng item từ tài liệu nguồn (có trích nguồn)
 Course Workspace: Khóa → Bài học → Learning Item (Bài đọc, Slide, Video, Tình huống, Thực hành, Quiz),
   Quiz kiểm tra nhanh / cuối bài trong từng bài, Đánh giá cuối khóa ở bài cuối
 Mời review ──────────────────────────► Góp ý theo item và vị trí, kết luận
@@ -86,7 +86,7 @@ Xuất bản → Xuất khóa học ──────────────�
 | Phần | Làm được |
 |---|---|
 | Tài liệu nguồn | Tải PDF (cả bản scan, OCR tại chỗ), DOCX, PPTX, XLSX, TXT, MD. Thư viện hiện từng bước xử lý (đọc, cấu trúc, chia đoạn, chỉ mục, tóm tắt, trích kiến thức, đối chiếu), lỗi bước nào thử lại bước đó. Trích dẫn ghi đúng trang; đơn vị kiến thức có câu trích khớp nguyên văn; báo chỗ hai tài liệu nói khác nhau. Tải bản mới thì chỉ ra bài, slide, câu hỏi nào đang trích phần bị đổi |
-| Soạn khóa học | Nhập mục tiêu → AI soạn chi tiết → dàn ý bài học (tối đa 12 bài, chọn 1–4 dạng item mỗi bài) → AI soạn từng item từ tài liệu nguồn. Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
+| Soạn khóa học | Nhập mục tiêu (chọn thời lượng 30–90 phút) → AI soạn chi tiết, hỏi lại điều còn thiếu → Plan workspace: kế hoạch tối đa 12 bài có mục tiêu, item, số phút khớp ±20% mục tiêu; chat "thêm bài thực hành", "rút còn 45 phút" ra đề xuất có diff → Duyệt kế hoạch → AI soạn từng item từ đơn vị kiến thức của bài → báo cáo QA. Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
 | Course Workspace | Cây Khóa → Bài học → Learning Item, kèm số hoạt động và thời lượng. Thêm, đổi tên, đổi thứ tự, xóa bài và item; mục tiêu bài; thêm item AI soạn hoặc item trống; Tạo Quiz (Kiểm tra nhanh, Kiểm tra cuối bài, Đánh giá cuối khóa); thiết lập item (mục đích sư phạm, bắt buộc, mục tiêu phục vụ, thời lượng). Bấm item mở thẳng trình soạn của dạng đó. **Phát hành khóa** chụp cả cấu trúc khóa, ghi thay đổi so với lần trước, tải gói SCORM của từng lần phát hành |
 | Soạn tại chỗ | Bấm vào chữ là sửa, tự lưu, định dạng chữ, sửa từng khối bằng AI, khôi phục phiên bản cũ. Bài đọc là danh sách khối nội dung (thêm khối trống hoặc AI soạn từ tài liệu nguồn), không có cấp bài con bên trong |
 | Slide, video AI | Trình soạn slide (hộp chữ, ảnh, hình khối, xoay, sắp lớp, hoàn tác); slide + lời đọc → giọng AI → MP4 có phụ đề |
