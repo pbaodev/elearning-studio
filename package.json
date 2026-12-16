@@ -1,0 +1,16 @@
+{
+  "name": "lms",
+  "private": true,
+  "packageManager": "npm@10.9.2",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "start": "bash scripts/start.sh",
+    "reset": "bash scripts/start.sh --reset",
+    "db:up": "docker compose up -d db mailpit",
+    "build": "npm run build -w apps/web && npm run build -w apps/company-lms",
+    "test": "npm test -w apps/api",
+    "lint": "npm run lint -w apps/api"
+  }
+}

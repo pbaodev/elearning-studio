@@ -1,0 +1,24 @@
+# Bí mật và cấu hình máy
+key.txt
+.env
+.env.*
+!.env.example
+
+# Thư viện và bản build
+node_modules
+dist
+dist-ssr
+dist-scorm
+.venv
+__pycache__
+
+# Dữ liệu chạy và test
+storage
+.test-storage
+coverage
+.pytest_cache
+.ruff_cache
+
+# Hệ điều hành, editor
+.DS_Store
+*.log
