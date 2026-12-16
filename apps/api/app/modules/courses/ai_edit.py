@@ -30,16 +30,21 @@ def ai_edit_block(org_id: str, source_ids: list[str], kind: str, value: dict, in
     return {**out, **{k: value[k] for k in KEEP_KEYS if k in value}}
 
 
+SOURCE_BLOCK = "Viết từ các đoạn nguồn [S#]; bắt buộc src là mã đoạn nguồn. Không có căn cứ trong nguồn thì trả t = \"gap\" và p mô tả phần thiếu."
+GENERAL_BLOCK = "Khóa chưa có tài liệu nguồn: viết theo kiến thức chung đã được kiểm chứng, để trống src; quy định riêng của công ty thì trả t = \"gap\"."
+
+
 def ai_block(kit: dict, instruction: str) -> dict:
-    """Tạo một khối mới từ tài liệu nguồn theo mô tả; không có căn cứ thì trả khối gap"""
+    """Tạo một khối mới từ tài liệu nguồn theo mô tả; không có căn cứ thì trả khối gap. Khóa chưa có tài liệu nguồn thì viết theo kiến thức chung (khối bị đánh dấu chưa có nguồn)"""
     hits = search_sources(kit["orgId"], kit["sourceIds"], instruction, 6)
+    ground = (SOURCE_BLOCK if kit["sourceIds"] else GENERAL_BLOCK)
     r = ai_json(
         org_id=kit["orgId"], feature="ai_block", schema=S.OneBlock,
-        system="Bạn viết một khối nội dung bài học tiếng Việt từ các đoạn nguồn [S#]. Chọn loại khối hợp với yêu cầu (para, heading, list, flash, accordion, tabs, timeline, sorting, table, code, process, kc). Bắt buộc src là mã đoạn nguồn. Không có căn cứ trong nguồn thì trả t = \"gap\" và p mô tả phần thiếu. Không bịa.",
+        system=f"Bạn viết một khối nội dung bài học tiếng Việt. Chọn loại khối hợp với yêu cầu (para, heading, list, flash, accordion, tabs, timeline, sorting, table, code, process, kc). {ground} Không bịa.",
         input=f"Yêu cầu: {instruction}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có)'}",
         mock=lambda: {"block": {**NULL_BLOCK, "t": "para" if hits else "gap", "p": hits[0].text[:300] if hits else f"Tài liệu nguồn chưa có nội dung về: {instruction}", "src": "S1" if hits else None}},
     )
-    return one_block(r["block"], hits, bool(kit["sourceIds"]))
+    return one_block(r["block"], hits)
 
 
 # Độ khó (trường level của câu): 1 dễ, 2 trung bình, 3 khó

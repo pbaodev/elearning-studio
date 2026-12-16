@@ -100,6 +100,7 @@ Question Bank là ngân hàng câu đã duyệt của từng Quiz; Kho đề gom
 Quyết định chi tiết:
 - Migration `0006_item_schema`: Bài đọc `qr` → `text` (gộp các phần lồng thành một danh sách khối, mỗi phần sau mở bằng khối tiêu đề; áp dụng cả các phiên bản đã xuất bản), bài kiểm tra lồng trong Bài đọc tách thành Quiz `lesson_quiz` đứng ngay sau, góp ý `lesson:<id>` → `block:<id>`, mục tiêu bài chuỗi → `{id, text}`, role mặc định theo dạng và bài. Release cũ (chỉ có trên dữ liệu thử) bị xóa vì không có cấu trúc. Không hạ cấp được.
 - Soạn item: tìm đoạn nguồn theo tên + mục đích + ý chính của item (`jobs._hits`); prompt liệt kê các item cùng bài để AI bổ sung chứ không lặp lại. Không có tài liệu nguồn thì dùng nội dung đã soạn của bài (`knowledge.lesson_knowledge`) làm dự phòng. Quiz đánh giá cuối khóa dùng nội dung cả khóa, Quiz trong bài dùng nội dung của bài, đề đứng riêng dùng tài liệu nguồn.
+- Khóa tạo chỉ bằng mô tả mục tiêu (không tải tài liệu nguồn): AI dùng kiến thức chung theo quy tắc riêng (`drafts.NO_SOURCE_RULES`), không tự đặt quy định riêng của công ty (ghi vào khối gap); mọi khối không trích được nguồn bị đánh dấu `nosrc` và có cảnh báo khi xuất bản để chuyên gia rà. AI trả dàn ý rỗng thì job báo lỗi kèm hướng dẫn thay vì báo xong.
 - Thời lượng (`duration.estimate_minutes`): Bài đọc 200 từ/phút + 1 phút mỗi câu hỏi nhanh, slide theo ghi chú người trình bày 140 từ/phút, video theo độ dài, Quiz theo số câu, tình huống 1,5 phút/cảnh. Người soạn đặt `durationMinutes` thì dùng số đó.
 - SCORM: item nhóm theo bài (`COURSE.lessons`); Quiz luyện tập vào gói như một item (`offlineQuiz.graded` theo role), Quiz thi chính thức xuất riêng QTI. Hoàn thành item: Kiểm tra nhanh chỉ cần làm, Quiz tính điểm cần đạt điểm, item khác học hết các phần; hoàn thành khóa chỉ xét item bắt buộc; điểm báo về LMS là trung bình các Quiz tính điểm.
 - Tên lưu trữ giữ nguyên cho deck, video, scenario, guide, exam; chỉ đổi tên hiển thị (`guide` = Thực hành, `exam` = Quiz).
@@ -123,7 +124,7 @@ Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn d�
 
 ## 7. Kiểm thử
 
-- `npm test`: 102 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
+- `npm test`: 104 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
   - `test_kits.py`: dàn ý → item ngang hàng theo dạng đã chọn, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
   - `test_lessons.py`, `test_item_migration.py`: bài học, mục tiêu, metadata và role item, Quiz theo bài, release chụp cấu trúc và phát hiện đổi thứ tự / chuyển bài, migration Bài đọc cũ.
   - `test_bank.py`: Kho đề, ma trận đề và gói QTI theo ô, từ chối ma trận trùng ô / quá lớn, đề từ khóa / từ tài liệu, dạng Đúng/Sai.

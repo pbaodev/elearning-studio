@@ -75,11 +75,12 @@ Frontend (`apps/web/src/`):
 | AC5 | Kiểm tra nhanh / cuối bài / cuối khóa; role tự đổi khi chuyển bài; bài Đánh giá cuối khóa chỉ chứa Quiz | `test_quiz_roles_follow_the_lesson`, `test_seeded_final_exam_is_final_assessment` |
 | AC6 | Release chụp cấu trúc; đổi thứ tự bài, item và chuyển item sang bài khác đều được ghi; release cũ giữ cấu trúc cũ | `test_course_release_snapshots_structure_and_detects_moves`, `test_first_release_of_untouched_seed_keeps_published_versions` |
 | AC7 | SCORM nhóm theo bài, Lesson Quiz luyện tập vào gói và tính điểm, gói của release đúng cấu trúc đã ghim | `test_scorm_groups_items_by_lesson_and_grades_lesson_quiz`, `test_release_scorm_rebuilds_the_released_structure` |
+| AC9 | Khóa chỉ có mô tả mục tiêu (không tài liệu nguồn) vẫn lập được dàn ý và soạn được item; khối không có nguồn bị đánh dấu để rà; dàn ý rỗng thì job báo lỗi chứ không quay vòng | `test_prompt_only_course_without_sources_is_drafted_and_flagged_for_review`, `test_empty_outline_fails_the_job_instead_of_looping` |
 | AC8 | Bấm item mở thẳng trình soạn; Bài đọc không còn danh sách bài; tự lưu không bị máy chủ từ chối | Kiểm tra trên trình duyệt (mục 5) |
 
 ## 5. Kết quả kiểm thử
 
-- `uv run pytest -q`: **102 passed** (trước đợt này 92). Mới hoặc viết lại:
+- `uv run pytest -q`: **104 passed** (trước đợt này 92). Mới hoặc viết lại:
   - `test_kits.py`, `test_lessons.py`, `test_export.py`, `test_reviews.py`, `test_video.py`
   - `test_item_migration.py` (mới)
 - `uv run ruff check app tests`: sạch.

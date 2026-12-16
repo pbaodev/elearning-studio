@@ -146,3 +146,33 @@ def test_autosave_and_publish_version(ctx):
 
 def test_cannot_read_missing_kit(ctx):
     assert ctx.author("GET", "/api/kits/khong-ton-tai").status == 404
+
+
+def test_empty_outline_fails_the_job_instead_of_looping(ctx, monkeypatch):
+    from app.modules.courses import drafts
+    monkeypatch.setattr(drafts, "draft_outline", lambda *_: {"sections": []})
+    kid = ctx.author("POST", "/api/kits", {"goal": "Tạo khóa FastAPI cơ bản cho người mới"}).body["id"]
+    drain_jobs()
+    job = ctx.author("POST", f"/api/kits/{kid}/outline").body["jobId"]
+    drain_jobs()
+    j = ctx.author("GET", f"/api/jobs/{job}").body
+    assert j["status"] == "failed" and "dàn ý" in j["error"]
+    assert ctx.author("GET", f"/api/kits/{kid}").body["stage"] != "outline"
+
+
+def test_prompt_only_course_without_sources_is_drafted_and_flagged_for_review(ctx):
+    kid = ctx.author("POST", "/api/kits", {"goal": "Tạo khóa FastAPI cơ bản cho người mới"}).body["id"]
+    drain_jobs()
+    ctx.author("POST", f"/api/kits/{kid}/outline")
+    drain_jobs()
+    k = ctx.author("GET", f"/api/kits/{kid}").body
+    assert k["stage"] == "outline" and k["outline"]["sections"]
+    assert ctx.author("POST", f"/api/kits/{kid}/generate").status == 200
+    drain_jobs()
+    item = _lesson_items(ctx.author("GET", f"/api/kits/{kid}").body, 0)[0]
+    a = ctx.author("GET", f"/api/artifacts/{item['id']}").body
+    content = [b for b in a["blocks"] if b["t"] in ("para", "heading", "list", "flash", "process", "table", "code")]
+    # không có đoạn nguồn để trích: mọi khối nội dung bị đánh dấu chưa có nguồn, khi xuất bản có cảnh báo cho chuyên gia rà
+    assert content and all(b.get("nosrc") for b in content)
+    chk = ctx.author("GET", f"/api/artifacts/{a['id']}/check").body
+    assert chk["warnings"] and not chk["blocking"]

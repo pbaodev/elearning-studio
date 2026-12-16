@@ -18,6 +18,21 @@ Quy tắc bắt buộc:
 - Không đưa dữ liệu cá nhân, mật khẩu, khóa bí mật vào nội dung.
 - Tên, tóm tắt, tiêu đề, dàn ý luôn viết tự nhiên theo mục tiêu đào tạo; không bao giờ ghi chữ "GAP", "thiếu nguồn" hay ghi chú cho người soạn trong các trường này. Phần thiếu căn cứ chỉ nêu trong warnings hoặc khối gap."""
 
+# Khóa tạo chỉ bằng mô tả mục tiêu (không tải tài liệu nguồn): AI dùng kiến thức chung, mọi khối bị đánh dấu "chưa có nguồn" để chuyên gia rà
+NO_SOURCE_RULES = """Bạn là chuyên gia thiết kế đào tạo nội bộ, viết tiếng Việt rõ ràng, câu ngắn, giọng trung tính.
+Khóa này chưa có tài liệu nguồn, chỉ có mục tiêu do người soạn mô tả. Quy tắc bắt buộc:
+- Dùng kiến thức chung, phổ biến, đã được kiểm chứng của lĩnh vực; viết chính xác. Không bịa số liệu, phiên bản, lệnh, API hay tên sản phẩm khi không chắc chắn.
+- Quy định, quy trình, số liệu riêng của công ty thì không tự đặt ra; nêu vào khối gap để người soạn bổ sung.
+- Không có đoạn nguồn để trích nên để trống src; người soạn và chuyên gia sẽ kiểm tra lại toàn bộ.
+- Không đưa dữ liệu cá nhân, mật khẩu, khóa bí mật vào nội dung.
+- Tên, tóm tắt, tiêu đề, dàn ý luôn viết tự nhiên theo mục tiêu đào tạo; không ghi chữ "GAP", "thiếu nguồn" hay ghi chú cho người soạn trong các trường này."""
+NO_SOURCE_TEXT = "(khóa chưa có tài liệu nguồn: viết theo mục tiêu và kiến thức chung)"
+
+
+def rules_for(hits: list[Hit]) -> str:
+    """Quy tắc soạn: bám đoạn nguồn khi có, không có nguồn thì theo kiến thức chung"""
+    return RULES if hits else NO_SOURCE_RULES
+
 
 @dataclass(frozen=True)
 class KitBrief:
@@ -53,13 +68,13 @@ def draft_details(org_id: str, goal: str, skills: list[dict], hits: list[Hit], s
     warn = f"Tài liệu có dấu hiệu chứa dữ liệu nhạy cảm: {', '.join(sensitive)}\n" if sensitive else ""
     return ai_json(
         org_id=org_id, feature="kit_details", schema=S.Details,
-        system=f"""{RULES}
+        system=f"""{rules_for(hits)}
 Nhiệm vụ: từ mô tả mục tiêu và tài liệu nguồn, đề xuất chi tiết một khóa học.
 - title ngắn (≤ 60 ký tự), desc 1–2 câu.
 - 3–4 mục tiêu, 3–5 điều cần nhớ, 2–3 chỉ số thành công đo được.
 - Chọn skillId từ danh sách kỹ năng; level 1–3.
 - warnings: nêu mâu thuẫn giữa nguồn, nguồn có dữ liệu nhạy cảm, hoặc nguồn không đủ cho mục tiêu.""",
-        input=f"Mô tả mục tiêu của người soạn:\n{goal}\n\nKỹ năng có trong khung năng lực:\n{skill_list}\n\nTài liệu nguồn: {', '.join(source_names) or 'không có'}\n{warn}\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có)'}",
+        input=f"Mô tả mục tiêu của người soạn:\n{goal}\n\nKỹ năng có trong khung năng lực:\n{skill_list}\n\nTài liệu nguồn: {', '.join(source_names) or 'không có'}\n{warn}\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=lambda: _mock_details(goal, skills, source_names, sensitive),
     )
 
@@ -80,14 +95,15 @@ def _mock_details(goal: str, skills: list[dict], source_names: list[str], sensit
 
 
 # ---------- 2. Dàn ý ----------
-OUTLINE_HINT = "Dàn ý cả khóa: 3–8 bài học (sections) theo trình tự học, mỗi bài 3–6 ý chính (items), bao quát đủ các mục tiêu và điều cần nhớ. Số bài theo lượng kiến thức trong nguồn."
+OUTLINE_HINT = "Dàn ý cả khóa: 3–8 bài học (sections) theo trình tự học, mỗi bài 3–6 ý chính (items), bao quát đủ các mục tiêu và điều cần nhớ. Luôn trả ít nhất 3 bài."
+OUTLINE_GROUNDED = "Chỉ đưa các ý có căn cứ trong nguồn; số bài theo lượng kiến thức trong nguồn, nguồn ít thì dàn ý ngắn lại."
 
 
 def draft_outline(org_id: str, kit: KitBrief, hits: list[Hit]) -> dict:
     return ai_json(
         org_id=org_id, feature="outline_course", schema=S.SectionsOutline,
-        system=f"{RULES}\nNhiệm vụ: lập dàn ý các bài học của khóa. {OUTLINE_HINT} Chỉ đưa các ý có căn cứ trong nguồn; nếu nguồn ít thì dàn ý ngắn lại.",
-        input=f"{brief_text(kit)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
+        system=f"{rules_for(hits)}\nNhiệm vụ: lập dàn ý các bài học của khóa. {OUTLINE_HINT} {OUTLINE_GROUNDED if hits else ''}",
+        input=f"{brief_text(kit)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=lambda: {"sections": [{"t": t, "items": ["Khái niệm chính", "Ví dụ thực tế", "Điều cần lưu ý"]}
                                    for t in ["Tổng quan và khái niệm", "Các bước thực hiện", "Ví dụ thực tế", "Lỗi hay gặp và cách tránh"]]},
     )
@@ -123,8 +139,8 @@ def draft_text(org_id: str, kit: KitBrief, item: dict, hits: list[Hit]) -> dict:
 
     return ai_json(
         org_id=org_id, feature="gen_text", schema=S.TextDraft, strong=True,
-        system=f"{RULES}\nNhiệm vụ: viết một Bài đọc (Learning Item dạng văn bản) đúng mục đích của item, đủ ý, chính xác, có ví dụ. Bài đọc là một chuỗi khối liền mạch, không chia thành nhiều bài.\n{BLOCK_GUIDE}",
-        input=f"{brief_text(kit)}\n\n{item_context(item)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn: chỉ dựng khung và gap)'}",
+        system=f"{rules_for(hits)}\nNhiệm vụ: viết một Bài đọc (Learning Item dạng văn bản) đúng mục đích của item, đủ ý, chính xác, có ví dụ. Bài đọc là một chuỗi khối liền mạch, không chia thành nhiều bài.\n{BLOCK_GUIDE}",
+        input=f"{brief_text(kit)}\n\n{item_context(item)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=mock,
     )
 
@@ -142,11 +158,11 @@ def draft_deck(org_id: str, kit: KitBrief, item: dict, titles: list[str], hits: 
 
     return ai_json(
         org_id=org_id, feature="gen_video" if for_video else "gen_deck", schema=S.DeckDraft,
-        system=f"""{RULES}
+        system=f"""{rules_for(hits)}
 Nhiệm vụ: viết {'kịch bản video dạng slide + lời đọc' if for_video else 'bộ slide'} theo danh sách tiêu đề. Mỗi slide ngắn gọn (≤ 5 ý, mỗi ý ≤ 12 từ). Slide đầu layout cover.
 Chọn layout hợp nội dung: bullets, steps (quy trình), two (so sánh hai cột), table, stat (số liệu có trong nguồn), quote.
 notes: lời đọc tự nhiên {'3–5 câu, đây là lời đọc của giọng AI' if for_video else '2–4 câu'}. Mỗi slide nội dung có src.""",
-        input=f"{brief_text(kit)}\n\n{item_context(item)}\n\nTiêu đề các slide:\n{titles_text}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
+        input=f"{brief_text(kit)}\n\n{item_context(item)}\n\nTiêu đề các slide:\n{titles_text}\n\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=mock,
     )
 
@@ -166,8 +182,8 @@ def draft_scenario(org_id: str, kit: KitBrief, item: dict, o: dict, hits: list[H
     goals = "\n".join(f"{i + 1}. {g}" for i, g in enumerate(o["goals"]))
     return ai_json(
         org_id=org_id, feature="gen_scenario", schema=S.ScenarioDraft,
-        system=f"{RULES}\nNhiệm vụ: viết tình huống hội thoại luyện tập. Mỗi cảnh ứng với một mục tiêu: nhân vật nói một câu (line), người học chọn 1 trong 3 lựa chọn (1 good: tốt nhất, 1 neutral: chấp nhận được nhưng chưa tối ưu, 1 bad: sai hoặc rủi ro), nhân vật đáp lại (reply) giải thích hệ quả dựa trên nguồn. Lời thoại tự nhiên như chat công việc.",
-        input=f"{brief_text(kit)}\n\n{item_context(item)}\nNhân vật: {o['character']}\nNgười học đóng vai: {o['learner']}\nBối cảnh: {o['situation']}\nMục tiêu từng cảnh:\n{goals}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có nguồn)'}",
+        system=f"{rules_for(hits)}\nNhiệm vụ: viết tình huống hội thoại luyện tập. Mỗi cảnh ứng với một mục tiêu: nhân vật nói một câu (line), người học chọn 1 trong 3 lựa chọn (1 good: tốt nhất, 1 neutral: chấp nhận được nhưng chưa tối ưu, 1 bad: sai hoặc rủi ro), nhân vật đáp lại (reply) giải thích hệ quả dựa trên nguồn. Lời thoại tự nhiên như chat công việc.",
+        input=f"{brief_text(kit)}\n\n{item_context(item)}\nNhân vật: {o['character']}\nNgười học đóng vai: {o['learner']}\nBối cảnh: {o['situation']}\nMục tiêu từng cảnh:\n{goals}\n\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=mock,
     )
 
@@ -186,8 +202,8 @@ def suggest_plan_item(org_id: str, kit: KitBrief, type_: str, instruction: str) 
 def ai_rewrite(org_id: str, current: dict, instruction: str, hits: list[Hit]) -> str:
     r = ai_json(
         org_id=org_id, feature="ai_edit", schema=S.Loose,
-        system=f"{RULES}\nNhiệm vụ: sửa phần nội dung JSON theo yêu cầu của người soạn, giữ nguyên cấu trúc, giữ mã nguồn src nếu vẫn đúng.",
-        input=f"Yêu cầu: {instruction}\n\nNội dung hiện tại (JSON):\n{json.dumps(current, ensure_ascii=False)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or '(không có)'}",
+        system=f"{rules_for(hits)}\nNhiệm vụ: sửa phần nội dung JSON theo yêu cầu của người soạn, giữ nguyên cấu trúc, giữ mã nguồn src nếu vẫn đúng.",
+        input=f"Yêu cầu: {instruction}\n\nNội dung hiện tại (JSON):\n{json.dumps(current, ensure_ascii=False)}\n\nTrích đoạn nguồn:\n{hits_text(hits) or NO_SOURCE_TEXT}",
         mock=lambda: {"json": json.dumps(current, ensure_ascii=False)},
     )
     return str(r.get("json") or r.get("json_") or "")

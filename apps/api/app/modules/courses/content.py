@@ -40,7 +40,8 @@ def tf_choices(cs: list[dict] | None) -> list[dict]:
     return [{"t": "Đúng", "ok": true_ok, "fb": is_true["fb"] if is_true else ""}, {"t": "Sai", "ok": not true_ok, "fb": is_false["fb"] if is_false else ""}]
 
 
-def _block(b: dict, hits: list[Hit], has_sources: bool) -> dict:
+def _block(b: dict, hits: list[Hit]) -> dict:
+    """Khối nội dung không trích được đoạn nguồn nào (kể cả khóa chưa có tài liệu nguồn) bị đánh dấu nosrc để chuyên gia rà"""
     rest = {k: v for k, v in b.items() if k not in ("accordion", "timeline", "src")}
     ref = src_ref(b.get("src"), hits)
     items = b.get("accordion") if b["t"] in ("accordion", "tabs") else b.get("timeline") if b["t"] == "timeline" else rest.get("items")
@@ -48,7 +49,7 @@ def _block(b: dict, hits: list[Hit], has_sources: bool) -> dict:
     if block["t"] == "kc":
         n = len(block.get("choices") or []) or 1
         return {**block, "choices": block.get("choices") or [], "correct": max(0, min(n - 1, block.get("correct") or 0))}
-    if block["t"] in NEEDS_SRC and has_sources and not ref.get("src"):
+    if block["t"] in NEEDS_SRC and not ref.get("src"):
         return {**block, "nosrc": True}
     return block
 
@@ -64,14 +65,14 @@ def question(q: dict, hits: list[Hit]) -> dict:
     })
 
 
-def text_content(r: dict, hits: list[Hit], has_sources: bool) -> dict:
+def text_content(r: dict, hits: list[Hit]) -> dict:
     """Bài đọc: ảnh mở đầu rồi các khối nội dung, mỗi khối có trích nguồn"""
     return {"blocks": [{"id": uid("b"), "t": "image", "img": r["img"], "cap": ""},
-                       *[_block(b, hits, has_sources) for b in r["blocks"] if b["t"] != "image"]]}
+                       *[_block(b, hits) for b in r["blocks"] if b["t"] != "image"]]}
 
 
-def one_block(b: dict, hits: list[Hit], has_sources: bool) -> dict:
-    return _block(b, hits, has_sources)
+def one_block(b: dict, hits: list[Hit]) -> dict:
+    return _block(b, hits)
 
 
 def quiz_questions(questions: list[dict], hits: list[Hit]) -> list[dict]:

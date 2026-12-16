@@ -45,6 +45,9 @@ def draft_outline(ctx: JobCtx) -> dict:
     ctx.report(20, "Lập dàn ý các bài học")
     hits = gather(k["orgId"], k["sourceIds"], [brief.goal, *brief.goals[:3]], 5, 12)
     outline = drafts.draft_outline(k["orgId"], brief, hits)
+    if not [x for x in outline.get("sections") or [] if str(x.get("t") or "").strip()]:
+        # dàn ý rỗng mà báo xong thì màn dàn ý chỉ hiện lại nút "Lập dàn ý": báo lỗi để thử lại / cho người soạn biết
+        raise ValueError("AI chưa lập được dàn ý từ mục tiêu này. Mô tả rõ hơn mục tiêu, đối tượng, hoặc tải tài liệu nguồn rồi thử lại.")
     patch_kit(k["id"], {"stage": "outline"}, {"outline": outline, "job": None})
     return {"kitId": k["id"]}
 
@@ -68,7 +71,7 @@ def _hits(k: dict, a: dict, item: dict) -> list:
 def _content(k: dict, brief: drafts.KitBrief, a: dict, item: dict, hits: list, ctx: JobCtx) -> dict:
     if a["type"] == TEXT:
         ctx.report(30, "Viết bài đọc")
-        return text_content(drafts.draft_text(k["orgId"], brief, item, hits), hits, bool(k["sourceIds"]))
+        return text_content(drafts.draft_text(k["orgId"], brief, item, hits), hits)
     heads = list(dict.fromkeys(h.section for h in hits))[:6]
     if a["type"] in (DECK, "video"):
         ctx.report(30, "Viết slide và ghi chú" if a["type"] == DECK else "Viết kịch bản video")
