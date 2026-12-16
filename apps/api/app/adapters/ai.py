@@ -1,23 +1,24 @@
-"""AI Gateway: một chỗ gọi dịch vụ AI (OpenAI) cho cả API và Worker, áp chung hạn mức tháng và ghi lượng token.
-AI_PROVIDER=mock trả kết quả giả lập (test, chạy không có key)."""
+"""AI Gateway: một chỗ gọi AI cho cả API và Worker, áp chung hạn mức tháng và ghi lượng token.
+Gọi máy chủ AI nào là việc của adapters/ai_provider.py (theo AI_PROVIDER). AI_PROVIDER=mock trả kết quả giả lập (test, chạy không có key)."""
 import base64
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
+from app.adapters.ai_provider import OpenAIProvider, build_client, config_from
 from app.adapters.mock_embed import mock_embed
 from app.config import settings
 from app.shared import tables as t
 from app.shared.db import independent, scalar
 from app.shared.errors import AppError
-from app.shared.tables import EMBED_DIM
 
 EMBED_BATCH = 96
 IMAGE_TOKEN_EQUIV = 4000  # giá ảnh tính theo ảnh; quy đổi tương đương token để vào chung hạn mức
+IMAGE_PROMPT = ("Ảnh minh họa cho tài liệu đào tạo nội bộ doanh nghiệp. Phong cách ảnh chụp chân thực, ánh sáng tự nhiên, bố cục gọn. "
+                "Không có chữ, không logo, không thương hiệu thật, không người nổi tiếng. Nội dung: {prompt}")
 
 
 def is_mock() -> bool:
@@ -25,9 +26,9 @@ def is_mock() -> bool:
 
 
 @lru_cache
-def _client() -> Any:
-    from openai import OpenAI
-    return OpenAI(api_key=settings().OPENAI_API_KEY, timeout=120, max_retries=2)
+def _provider() -> OpenAIProvider:
+    cfg = config_from(settings())
+    return OpenAIProvider(cfg, build_client(cfg))
 
 
 def _track(org_id: str, feature: str, model: str, inp: int = 0, out: int = 0) -> None:
@@ -58,51 +59,48 @@ def ai_json(*, org_id: str, feature: str, system: str, input: str, schema: type[
         return schema.model_validate(mock()).model_dump()
     _check_quota(org_id)
     model = settings().AI_MODEL_STRONG if strong else settings().AI_MODEL
-    r = _client().responses.parse(model=model, reasoning={"effort": "low"}, instructions=system, input=input, text_format=schema)
-    usage = getattr(r, "usage", None)
-    _track(org_id, feature, model, getattr(usage, "input_tokens", 0), getattr(usage, "output_tokens", 0))
-    if r.output_parsed is None:
+    out, usage = _provider().complete_json(model=model, system=system, input=input, schema=schema)
+    _track(org_id, feature, model, usage.input, usage.output)
+    if out is None:
         raise AppError(502, "ai_failed", "AI không trả về kết quả hợp lệ, vui lòng thử lại")
-    return r.output_parsed.model_dump()
+    return out
 
 
 def embed(org_id: str, texts: list[str]) -> list[list[float]]:
+    """Vector cho tìm kiếm theo nghĩa. Không cấu hình AI_EMBED_MODEL thì dùng vector băm tại chỗ (tìm theo từ chung)"""
     if not texts:
         return []
-    if is_mock():
+    model = settings().AI_EMBED_MODEL
+    if is_mock() or not model:
         return [mock_embed(x) for x in texts]
     _check_quota(org_id)
     out: list[list[float]] = []
     for i in range(0, len(texts), EMBED_BATCH):
-        part = [x[:8000] for x in texts[i:i + EMBED_BATCH]]
-        r = _client().embeddings.create(model=settings().AI_EMBED_MODEL, input=part, dimensions=EMBED_DIM)
-        out.extend(d.embedding for d in r.data)
-        _track(org_id, "embed", settings().AI_EMBED_MODEL, r.usage.prompt_tokens, 0)
+        vecs, tokens = _provider().embed(model=model, texts=texts[i:i + EMBED_BATCH])
+        out.extend(vecs)
+        _track(org_id, "embed", model, tokens, 0)
     return out
 
 
 def image_gen(org_id: str, prompt: str) -> bytes | None:
-    """Ảnh minh họa cho tài liệu đào tạo (PNG ngang 3:2). Mock trả None để bên gọi tự vẽ ảnh thay thế."""
-    if is_mock():
+    """Ảnh minh họa cho tài liệu đào tạo (PNG ngang 3:2). None (mock hoặc chưa cấu hình AI_IMAGE_MODEL): bên gọi tự vẽ ảnh thay thế"""
+    model = settings().AI_IMAGE_MODEL
+    if is_mock() or not model:
         return None
     _check_quota(org_id)
-    r = _client().images.generate(
-        model=settings().AI_IMAGE_MODEL, size="1536x1024", quality="medium", n=1,
-        prompt=f"Ảnh minh họa cho tài liệu đào tạo nội bộ doanh nghiệp. Phong cách ảnh chụp chân thực, ánh sáng tự nhiên, bố cục gọn. Không có chữ, không logo, không thương hiệu thật, không người nổi tiếng. Nội dung: {prompt}",
-    )
-    b64 = r.data[0].b64_json if r.data else None
+    b64, usage = _provider().image(model=model, prompt=IMAGE_PROMPT.format(prompt=prompt))
     if not b64:
         raise RuntimeError("AI không trả về ảnh")
-    usage = getattr(r, "usage", None)
-    _track(org_id, "image", settings().AI_IMAGE_MODEL, getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or IMAGE_TOKEN_EQUIV)
+    _track(org_id, "image", model, usage.input, usage.output or IMAGE_TOKEN_EQUIV)
     return base64.b64decode(b64)
 
 
 def tts(org_id: str, text_: str) -> bytes | None:
-    """Giọng đọc AI (giọng có sẵn của dịch vụ, không nhân bản giọng người thật)"""
-    if is_mock():
+    """Giọng đọc AI (giọng có sẵn của dịch vụ, không nhân bản giọng người thật). None khi mock hoặc chưa cấu hình AI_TTS_MODEL"""
+    model = settings().AI_TTS_MODEL
+    if is_mock() or not model:
         return None
     _check_quota(org_id)
-    r = _client().audio.speech.create(model=settings().AI_TTS_MODEL, voice="alloy", input=text_[:4000], response_format="mp3")
-    _track(org_id, "tts", settings().AI_TTS_MODEL, -(-len(text_) // 4), 0)
-    return r.read() if hasattr(r, "read") else r.content
+    audio = _provider().speech(model=model, text=text_)
+    _track(org_id, "tts", model, -(-len(text_) // 4), 0)
+    return audio

@@ -19,12 +19,25 @@ class Settings(BaseSettings):
     WEB_ORIGIN: str = "http://localhost:5194"
     SESSION_DAYS: int = 14
     STORAGE_DIR: str = "./storage"
-    AI_PROVIDER: Literal["openai", "mock"] = "mock"
-    OPENAI_API_KEY: str | None = None
+    # Nhà cung cấp AI (xem docs/AI-PROVIDERS.md):
+    # openai | openai_compatible (LLM công ty, vLLM, Ollama, LiteLLM…) | azure | mock (giả lập, không cần key)
+    AI_PROVIDER: Literal["openai", "openai_compatible", "azure", "mock"] = "mock"
+    AI_API_KEY: str | None = None
+    OPENAI_API_KEY: str | None = None  # tên cũ, vẫn đọc khi AI_API_KEY trống
+    AI_BASE_URL: str | None = None
+    AI_API_VERSION: str | None = None  # chỉ Azure
+    # Để trống thì tự chọn theo nhà cung cấp: openai dùng responses + reasoning low; các loại khác dùng chat, không gửi reasoning
+    AI_API_STYLE: Literal["responses", "chat"] | None = None
+    # json_schema: máy chủ ép đúng schema; json_object: chỉ ép ra JSON; prompt: dặn trong lời nhắc rồi tự đọc JSON
+    AI_STRUCTURED_OUTPUT: Literal["json_schema", "json_object", "prompt"] = "json_schema"
+    AI_REASONING_EFFORT: Literal["none", "low", "medium", "high"] | None = None
+    AI_TIMEOUT_SECONDS: float = 120
     AI_MODEL: str = "gpt-5.4-mini"
     AI_MODEL_STRONG: str = "gpt-5.4"
+    # Để trống một model thì tắt tính năng đó: vector dùng bản băm tại chỗ, ảnh dùng ảnh thay thế, video không có giọng đọc
     AI_EMBED_MODEL: str = "text-embedding-3-small"
     AI_TTS_MODEL: str = "gpt-4o-mini-tts"
+    AI_TTS_VOICE: str = "alloy"
     AI_IMAGE_MODEL: str = "gpt-image-2"
     # Bản demo: bỏ màn đăng nhập, đổi vai bằng một cú bấm. Mặc định bật khi không phải production
     DEMO_MODE: Literal["true", "false"] | None = None
@@ -45,9 +58,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check(self) -> "Settings":
-        if self.AI_PROVIDER == "openai" and not self.OPENAI_API_KEY:
-            raise ValueError("AI_PROVIDER=openai cần OPENAI_API_KEY")
+        key = self.ai_api_key
+        if self.AI_PROVIDER == "openai" and not key:
+            raise ValueError("AI_PROVIDER=openai cần AI_API_KEY (hoặc OPENAI_API_KEY)")
+        if self.AI_PROVIDER == "openai_compatible" and not self.AI_BASE_URL:
+            raise ValueError("AI_PROVIDER=openai_compatible cần AI_BASE_URL, ví dụ http://llm.congty.local/v1")
+        if self.AI_PROVIDER == "azure" and not (self.AI_BASE_URL and key and self.AI_API_VERSION):
+            raise ValueError("AI_PROVIDER=azure cần AI_BASE_URL (endpoint), AI_API_KEY và AI_API_VERSION")
         return self
+
+    @property
+    def ai_api_key(self) -> str | None:
+        return self.AI_API_KEY or self.OPENAI_API_KEY
 
     @property
     def sqlalchemy_url(self) -> str:
