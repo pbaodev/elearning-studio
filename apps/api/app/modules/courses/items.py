@@ -20,7 +20,7 @@ CONTENT_KEYS: dict[str, tuple[str, ...]] = {
     EXERCISE: ("steps", "source"),
     QUIZ: ("quiz",),
 }
-SERVER_KEYS = ("plan", "render")  # do server quản lý, trình duyệt không ghi đè
+SERVER_KEYS = ("plan", "render", "presentation")  # do server quản lý, trình duyệt không ghi đè (presentation: bộ slide gốc của Slide item)
 
 
 def check_content(item_type: str, content: dict) -> dict:
@@ -44,7 +44,7 @@ ITEM_ROLES = (INSTRUCTION, PRACTICE, REFERENCE, KNOWLEDGE_CHECK, LESSON_QUIZ, FI
 ROLE_NAMES = {INSTRUCTION: "Truyền đạt kiến thức", PRACTICE: "Thực hành", REFERENCE: "Tham khảo",
               KNOWLEDGE_CHECK: "Kiểm tra nhanh", LESSON_QUIZ: "Kiểm tra cuối bài", FINAL_ASSESSMENT: "Đánh giá cuối khóa"}
 ASSESSMENT_ROLES = (KNOWLEDGE_CHECK, LESSON_QUIZ, FINAL_ASSESSMENT)
-# Kiểm tra nhanh không tính điểm; Kiểm tra cuối bài và Đánh giá cuối khóa tính điểm trong gói SCORM
+# Kiểm tra nhanh không tính điểm; Kiểm tra cuối bài chấm trong gói SCORM (phải đạt, không báo điểm); Đánh giá cuối khóa chỉ đi qua QTI (Q3)
 ROLES_BY_TYPE: dict[str, tuple[str, ...]] = {
     TEXT: (INSTRUCTION, PRACTICE, REFERENCE),
     DECK: (INSTRUCTION, REFERENCE),

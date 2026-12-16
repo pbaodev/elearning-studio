@@ -12,6 +12,7 @@ from app.modules.lms_export import routes as lms_routes
 from app.modules.media import images, video
 from app.modules.notifications import routes as notification_routes
 from app.modules.reviews import routes as review_routes
+from app.modules.slides import routes as slide_routes
 from app.modules.sources import routes as source_routes
 from app.shared import http
 
@@ -45,6 +46,7 @@ def create_app(migrate: bool = False) -> FastAPI:
     app.include_router(lesson_routes.kit_router, prefix="/api/kits", tags=["courses"])
     app.include_router(lesson_routes.router, prefix="/api/lessons", tags=["courses"])
     app.include_router(bank_routes.router, prefix="/api/exams", tags=["exams"])
+    app.include_router(slide_routes.router, prefix="/api", tags=["slides"])
     app.include_router(artifact_routes.router, prefix="/api/artifacts", tags=["courses"])
     app.include_router(view.router, prefix="/api/view", tags=["courses"])
     app.include_router(review_routes.router, prefix="/api/reviews", tags=["reviews"])

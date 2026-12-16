@@ -347,6 +347,7 @@ Mỗi phase kết thúc khi qua đủ acceptance criteria và toàn bộ test (c
 - `presentations`, `themes`, `brand_kits`; tạo từ prompt / tài liệu ra outline rồi slide; Slide Workspace chat + canvas dùng lại `SlideKit` / `SlideTools`; xuất PDF (từ renderer SVG sẵn có) và PPTX; Slide item trong khóa tham chiếu một presentation.
 - **AC:** tạo deck không cần khóa; đổi theme hoặc brand kit thì cả deck cập nhật; PDF giống canvas (so ảnh, sai khác dưới ngưỡng); PPTX mở được trong PowerPoint / Keynote, chữ sửa được ở layout chuẩn.
 - **Test:** unit cho bộ map layout → PPTX; golden image cho PDF; E2E tạo, sửa, xuất.
+- **Tiến độ (16/12/2026):** xong bảng `presentations`, `presentation_messages`, `themes`, `brand_kits`; tạo bộ slide từ yêu cầu / tài liệu (dàn ý → duyệt → job `slides.generate`) hoặc bộ trống; Slide Workspace dùng lại canvas, thêm chat đề xuất (Áp dụng / Bỏ qua, phát hiện đề xuất cũ), đổi theme / brand kit tính lúc vẽ; xuất PDF (renderer SVG + resvg) và PPTX (python-pptx, chữ thật ở bố cục chuẩn, slide lạ thành ảnh kèm cảnh báo theo Q9); Slide item liên kết bộ slide (tách, dùng bộ có sẵn, đồng bộ, bỏ liên kết). Migration `0010`, test `test_slides.py` kèm ảnh mẫu PDF. Chưa làm: PDF có chữ chọn được, nhúng font vào PPTX, slide master, Playwright. Chi tiết: [PHASE5-REPORT.md](PHASE5-REPORT.md).
 
 ### Phase 6: Hoàn thiện nền tảng (1–2 tuần, có thể rải dần)
 - ✅ Provider AI theo cấu hình (làm sớm, ngày 16/12/2026).

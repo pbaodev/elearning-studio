@@ -251,6 +251,57 @@ questions = Table(
     _ts("updated_at", "updatedAt"),
 )
 
+# AI Slide Builder: nhận diện công ty, theme tự tạo, bộ slide độc lập và chat của Slide Workspace (xem slides/)
+brand_kits = Table(
+    "brand_kits", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    Column("name", Text, nullable=False),
+    Column("accent", Text, nullable=False),
+    Column("font", Text, nullable=False, server_default=text("'classic'")),
+    Column("logo", Text),
+    Column("footer", Text, nullable=False, server_default=text("''")),
+    Column("is_default", Boolean, key="isDefault", nullable=False, server_default=text("false")),
+    _ts("created_at", "createdAt"),
+    _ts("updated_at", "updatedAt"),
+)
+
+themes = Table(
+    "themes", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    Column("name", Text, nullable=False),
+    Column("tokens", JSONB, nullable=False),
+    _ts("created_at", "createdAt"),
+    _ts("updated_at", "updatedAt"),
+)
+
+presentations = Table(
+    "presentations", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("created_by", "createdBy", "users.id"),
+    Column("title", Text, nullable=False),
+    Column("theme_id", Text, key="themeId", nullable=False, server_default=text("'classic'")),
+    _fk("brand_kit_id", "brandKitId", "brand_kits.id", ondelete="SET NULL"),
+    Column("brief", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("outline", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("content", JSONB, nullable=False, server_default=text("""'{"slides": []}'::jsonb""")),
+    Column("status", Text, nullable=False, server_default=text("'outline'")),
+    Column("job_id", Text, key="jobId"),
+    Column("rev", Integer, nullable=False, server_default=text("1")),
+    _ts("created_at", "createdAt"),
+    _ts("updated_at", "updatedAt"),
+)
+
+presentation_messages = Table(
+    "presentation_messages", meta, _id(),
+    _fk("presentation_id", "presentationId", "presentations.id", nullable=False, ondelete="CASCADE"),
+    Column("role", Text, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("proposal", JSONB),
+    Column("status", Text),
+    _fk("created_by", "createdBy", "users.id"),
+    _ts("created_at", "createdAt"),
+)
+
 # Learning Item: một đơn vị nội dung / hoạt động học trong một bài. lessonId trống: đề trong Kho đề (khóa ẩn).
 # summary là mục đích (purpose) của item; role là mục đích sư phạm (items.ITEM_ROLES), khác với định dạng (type)
 artifacts = Table(

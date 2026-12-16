@@ -172,9 +172,27 @@ Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn d�
 
 API: `GET /api/exams/questions?kitId&lessonId&type&level&approved&q`, `POST /api/exams/:id/questions/import {questionIds}`, `GET /api/kits/:id/export/scorm?sco=single|lesson`, `GET /api/kits/:id/releases/:v/scorm?sco=…`.
 
+## 6c. AI Slide Builder độc lập (Phase 5)
+
+Bộ slide (`presentations`) đứng riêng, không cần thuộc khóa: Thư viện → **Bộ slide** → Tạo bộ slide → dàn ý → AI soạn → Slide Workspace (`/slides/:id`). Ai soạn được khóa thì soạn được bộ slide (Q8: dùng chung vai author).
+
+| Vấn đề | Chọn | Vì sao |
+|---|---|---|
+| Bảng | `presentations` (brief, outline, `content.slides`, `theme_id`, `brand_kit_id`, `status` outline → generating → ready / failed, `rev`), `presentation_messages` (lệnh chat + đề xuất), `themes` (theme riêng của công ty), `brand_kits` (màu nhấn, bộ font, logo, chân trang, mặc định). Migration `0010` | Bộ slide có vòng đời riêng, không lẫn vào `artifacts` của khóa |
+| Theme / brand kit | Không lưu vào từng slide. Lúc vẽ / xuất mới tính `effective_theme(tokens, brand)`: theme cho nền, màu nhấn, font; brand kit thay màu nhấn và font, thêm logo (góc trên phải) và chân trang. 5 theme có sẵn trong code (`classic`, `ocean`, `forest`, `sand`, `plum`), theme riêng ở bảng `themes`. Xóa theme đang dùng thì bộ slide về `classic` | Đổi theme hoặc brand kit là cả bộ slide đổi ngay (AC); định dạng tay của người soạn (`st`, phần tử tự do) vẫn giữ |
+| Brand kit mặc định | Kit đầu tiên tự thành mặc định; bộ slide mới tự gắn kit mặc định; chọn "Không dùng brand kit" để bỏ | Bộ slide của công ty đúng nhận diện mà không phải chọn mỗi lần |
+| Tạo | Yêu cầu (+ đối tượng, số slide 3–20, tài liệu nguồn) → AI lập dàn ý ngay trong request → người soạn sửa / thêm / bớt / sắp xếp → **Duyệt dàn ý** → job `slides.generate`. Hoặc "Tạo bộ trống, tự soạn" | Duyệt cấu trúc trước khi tốn AI cho cả bộ, như luồng khóa học |
+| Sửa bằng chat | Lệnh → AI trả thao tác `insert / delete / move / update` theo số thứ tự slide → đề xuất kèm danh sách thay đổi → **Áp dụng / Bỏ qua**. `apply_ops` là hàm thuần: update cùng bố cục chỉ thay trường AI gửi (bỏ qua trường rỗng vì AI không thấy ghi chú người trình bày), đổi bố cục thì chuyển nội dung sang trường của bố cục mới (`convert_layout`), không xóa slide cuối cùng | Người soạn thấy trước và quyết; AI không lặng lẽ xóa nội dung |
+| Ghi đồng thời | Mọi lần ghi gửi `rev`; lệch thì 409 `stale_presentation` (trình soạn báo và tải lại). Đề xuất lập trên `rev` cũ thì thành "cũ", áp dụng trả 409 `stale_proposal` | Hai tab hoặc chat + sửa tay không ghi đè nhau |
+| Xuất PDF | Từng slide: SVG (renderer có sẵn của video, thêm theme / brand kit) → PNG bằng resvg (×1,5) → ghép PDF 16:9, 144 dpi | Một renderer cho video, PDF và test ảnh mẫu; PDF giống canvas |
+| Xuất PPTX | python-pptx, toạ độ theo khung 1280×720. Bố cục chuẩn (bìa, ý chính, các bước, ảnh, hai cột, bảng, số liệu, trích dẫn, mục) thành chữ thật sửa được: bullet / số thứ tự thật, bảng thật, ghi chú người trình bày, xoay, độ trong suốt. Bố cục lạ hoặc hơn 20 phần tử tự do thì cả slide thành ảnh, kèm cảnh báo (Q9). `GET …/export/check` liệt kê cảnh báo trước khi tải | Người nhận sửa tiếp được trong PowerPoint / Keynote; slide không dựng lại đúng được thì vẫn đúng hình |
+| Slide item trong khóa | Item giữ **bản chụp** slide (xuất bản, review, SCORM dùng bản này) và `content.presentation = {id, title, rev}` (thuộc `SERVER_KEYS`, tự lưu của trình soạn không ghi đè). Trình soạn Slide có nút **Bộ slide gốc**: tách item thành bộ slide độc lập, dùng một bộ có sẵn (thay slide của item, có xác nhận), mở, cập nhật từ bộ gốc (chấm vàng khi bộ gốc có bản mới), bỏ liên kết | Khóa đã xuất bản không đổi ngầm khi bộ slide gốc bị sửa |
+
+API (đều `require_editor`): `GET/POST /api/presentations`, `GET/PUT/DELETE /api/presentations/:id`, `PUT …/outline`, `POST …/generate`, `GET …/messages`, `POST …/commands`, `POST …/messages/:mid/apply|discard`, `POST …/ai-edit`, `GET …/export/check`, `GET …/export/pdf|pptx`; `POST /api/artifacts/:aid/presentation {presentationId}`, `POST …/presentation/sync`, `POST …/presentation/extract`, `DELETE …/presentation`; `GET/POST /api/brand-kits`, `PUT/DELETE /api/brand-kits/:id`, `GET/POST /api/slide-themes`, `DELETE /api/slide-themes/:id`.
+
 ## 7. Kiểm thử
 
-- `npm test`: 173 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
+- `npm test`: 193 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
   - `test_planning.py`: số bài, quy tắc chọn định dạng, co giãn thời lượng ±20% (30–120 phút), cảnh báo độ phủ / tài liệu mỏng, diff, đọc thời lượng trả lời; câu hỏi lại; kế hoạch có mục tiêu gắn đơn vị kiến thức; lệnh chat → đề xuất → áp dụng / bỏ / stale; sửa tay; duyệt → item trích `unitIds` (E2E mức API); QA liệt kê mục tiêu chưa phủ.
   - `test_kits.py`: kế hoạch → item ngang hàng theo kế hoạch, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
   - `test_lessons.py`, `test_item_migration.py`: bài học, mục tiêu, metadata và role item, Quiz theo bài, release chụp cấu trúc và phát hiện đổi thứ tự / chuyển bài, migration Bài đọc cũ.
@@ -182,6 +200,7 @@ API: `GET /api/exams/questions?kitId&lessonId&type&level&approved&q`, `POST /api
   - `test_bank.py`: Kho đề, ma trận đề và gói QTI theo ô, từ chối ma trận trùng ô / quá lớn, đề từ khóa / từ tài liệu, dạng Đúng/Sai.
   - `test_reviews.py`, `test_users.py`: phạm vi xem của reviewer, mời, góp ý, kết luận, vòng mới; chỉ admin quản trị, hết phiên khi đổi vai / khóa.
   - `test_assessment.py`: schema manifest (một SCO / mỗi bài một SCO), Đánh giá cuối khóa không vào SCORM, key ổn định, ngân hàng đồng bộ không trùng, dùng lại câu giữa hai đề, đề `fromBank` xuất QTI.
+  - `test_slides.py`: brand kit thay màu / font / logo / chân trang lúc vẽ, `apply_ops` (giữ định dạng, bỏ trường rỗng, không xóa slide cuối) và `convert_layout`; PPTX: khổ 16:9, chữ thật, bullet / số thứ tự thật, bảng, ghi chú, xoay, font, slide lạ thành ảnh kèm cảnh báo; PDF so với ảnh mẫu `tests/golden/slides` (sai khác < 1%, `UPDATE_GOLDEN=1` để vẽ lại); E2E mức API: tạo → dàn ý (409 khi `rev` cũ) → soạn → sửa, đổi theme / brand kit, theme riêng, chat đề xuất / áp dụng / cũ / bỏ, xuất PDF / PPTX, Slide item tách / giữ liên kết khi tự lưu / đồng bộ / bỏ liên kết, xóa, kiểm đầu vào.
   - `test_export.py`: gói SCORM nhóm theo bài, Lesson Quiz phải đạt (chấm cục bộ), gói SCORM của một release, đề QTI.
   - `test_notifications.py`: thông báo khi mời, mời lại, kết luận, góp ý; gộp góp ý liên tiếp tới khi đọc; email qua job nền; không gửi khi lời mời đã bị bỏ; nhắc hạn một lần mỗi vòng; chỉ xem và đánh dấu thông báo của mình.
   - `test_lms_export.py`: gửi đúng phiên bản đã ghim kể cả khi xuất bản v2 sau đó, header và token, LMS từ chối (4xx, không thử lại), LMS lỗi (5xx, thử lại rồi báo lỗi), gửi lại, chưa cấu hình, phân quyền.

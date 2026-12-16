@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select
 
 from app.modules.courses.ai_edit import ai_block, ai_edit_block, generate_questions
-from app.modules.courses.items import QUIZ, TEXT, check_content
+from app.modules.courses.items import QUIZ, SERVER_KEYS, TEXT, check_content
 from app.modules.courses.lessons import check_item_meta
 from app.modules.courses.publish import publish_artifact
 from app.modules.courses.schemas import ItemRole, QuestionType
@@ -90,9 +90,9 @@ def save(artifact_id: str, body: PatchArtifact, u: Editor) -> dict:
         raise bad_request("Nội dung quá lớn")
     if content is not None:
         check_content(a["type"], content)
-        # plan và render do server quản lý, không để bản lưu từ trình duyệt ghi đè
+        # plan, render, presentation do server quản lý, không để bản lưu từ trình duyệt ghi đè
         old = a["content"] or {}
-        keep = {k: old[k] for k in ("plan", "render") if old.get(k) is not None}
+        keep = {k: old[k] for k in SERVER_KEYS if old.get(k) is not None}
         content = {**content, **keep}
         b["content"] = content
     r = set_artifact(a["id"], **b)

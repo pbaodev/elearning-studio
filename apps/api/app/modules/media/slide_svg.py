@@ -3,6 +3,8 @@ st[phần] = { x, y (% khung), size (hệ số), color, b, i, u, font }, bg, bgI
 import math
 import re
 
+from app.modules.slides.themes import svg_family
+
 W, H = 1280, 720
 PX = W / 960  # slide trên web thiết kế theo bề ngang 960
 ACCENT = "#ff6119"
@@ -16,6 +18,7 @@ FONT_STACK = {
 HEX = re.compile(r"^#[0-9a-f]{3,8}$", re.I)
 TONE_FILL = {"light": '<rect width="1280" height="720" fill="#ffffff" fill-opacity="0.78"/>', "dark": '<rect width="1280" height="720" fill="#0f172a" fill-opacity="0.6"/>', "none": ""}
 MAX_ROTATION = 360
+LOGO_W, LOGO_H = 150, 48
 
 
 def esc(s: object) -> str:
@@ -229,7 +232,15 @@ def _body(s: dict, items: list[str], pic: str | None) -> str:
     return "".join(_bullet(x, i, layout == "steps") for i, x in enumerate(items[:5]))
 
 
-def _slide_raw(s: dict, n: int, total: int, pic: str | None, pics: dict[str, str]) -> str:
+def _foot(n: int, total: int, theme: dict | None, logo: str | None) -> str:
+    """Chân slide: video ghi rõ nội dung AI; bộ slide theo brand kit ghi chữ chân của công ty và logo góc trên phải"""
+    left = esc(theme.get("footer") or "") if theme else "Nội dung do AI tạo, đã được chuyên gia duyệt"
+    mark = (f'<image href="{logo}" x="{W - 80 - LOGO_W}" y="28" width="{LOGO_W}" height="{LOGO_H}" preserveAspectRatio="xMaxYMid meet"/>' if logo else "")
+    return (f'<text x="80" y="{H - 34}" font-size="18" fill="#888">{left}</text>'
+            f'<text x="{W - 80}" y="{H - 34}" font-size="18" fill="#888" text-anchor="end">{n}/{total}</text>{mark}')
+
+
+def _slide_raw(s: dict, n: int, total: int, pic: str | None, pics: dict[str, str], theme: dict | None = None) -> str:
     st = s.get("st") or {}
     layout = s.get("layout")
     dark = layout != "cover" and bool(pics.get("bg")) and s.get("bgTone") == "dark"
@@ -241,6 +252,11 @@ def _slide_raw(s: dict, n: int, total: int, pic: str | None, pics: dict[str, str
     kicker = (restyle(tone(tspans([str(s["kicker"]).upper()], 90 if layout == "cover" else 80, ky, 0, 18, 700, "#e2e8f0" if layout == "cover" else ACCENT)), st.get("kicker"), 80, ky - 18)
               if s.get("kicker") else "")
     head = "" if layout == "cover" else restyle(tone(tspans(wrap(s.get("title"), 40, 2), 80, 120, 58, 48, 700)), st.get("title"), 80, 80)
+    if theme and not font_of(s.get("font")):
+        # theme: tiêu đề và nhãn dùng font tiêu đề, phần còn lại dùng font nội dung (như trên web)
+        head_family = svg_family(theme["head"])
+        head = f'<g font-family="{head_family}">{head}</g>' if head else ""
+        kicker = f'<g font-family="{head_family}">{kicker}</g>' if kicker else ""
     items = [x for x in s.get("items") or [] if x]
     body = _body(s, items, pic)
     if layout != "cover":
@@ -248,11 +264,14 @@ def _slide_raw(s: dict, n: int, total: int, pic: str | None, pics: dict[str, str
         back = f'<image href="{pics["bg"]}" x="0" y="0" width="{W}" height="{H}" preserveAspectRatio="xMidYMid slice"/>{TONE_FILL.get(s.get("bgTone") or "light", TONE_FILL["light"])}' if pics.get("bg") else ""
         body = f'{back}<rect width="11" height="{H}" fill="{ACCENT}"/>{restyle(tone(body, layout in ("two", "table")), st.get("body"), 80, 230)}'
     boxes = "".join(el_svg(b, i, pics) for i, b in enumerate(s.get("boxes") or []))
-    foot = (f'<text x="80" y="{H - 34}" font-size="18" fill="#888">Nội dung do AI tạo, đã được chuyên gia duyệt</text>'
-            f'<text x="{W - 80}" y="{H - 34}" font-size="18" fill="#888" text-anchor="end">{n}/{total}</text>')
-    family = font_of(s.get("font")) or "Arial, Helvetica, sans-serif"
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" font-family="{family}"><rect width="{W}" height="{H}" fill="{color(s.get("bg")) or "#fff"}"/>{body}{kicker}{head}{boxes}{foot}</svg>'
+    foot = _foot(n, total, theme, pics.get("logo"))
+    family = font_of(s.get("font")) or (svg_family(theme["body"]) if theme else "Arial, Helvetica, sans-serif")
+    if theme and layout == "cover" and not font_of(s.get("font")):
+        body = f'<g font-family="{svg_family(theme["head"])}">{body}</g>'
+    page = color(s.get("bg")) or (color(theme.get("bg")) if theme else None) or "#fff"
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" font-family="{family}"><rect width="{W}" height="{H}" fill="{page}"/>{body}{kicker}{head}{boxes}{foot}</svg>'
 
 
-def slide_svg(s: dict, n: int, total: int, accent: str = ACCENT, pic: str | None = None, pics: dict[str, str] | None = None) -> str:
-    return _slide_raw(s, n, total, pic, pics or {}).replace(ACCENT, color(accent) or ACCENT)
+def slide_svg(s: dict, n: int, total: int, accent: str = ACCENT, pic: str | None = None, pics: dict[str, str] | None = None, theme: dict | None = None) -> str:
+    """theme (slides.themes.effective_theme): màu nhấn, font tiêu đề / nội dung, nền, chữ chân slide; không có thì như video"""
+    return _slide_raw(s, n, total, pic, pics or {}, theme).replace(ACCENT, color(theme["accent"] if theme else accent) or ACCENT)

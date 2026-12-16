@@ -7,6 +7,8 @@ import { ROLE_LABEL } from './Users'
 import { ReviewBadge } from './Review'
 import { ExamCreateModal } from './KitShare'
 import { Sources } from './Sources'
+import { SlideDecks } from './Slides'
+import { BrandKits } from './BrandKits'
 import { Thumb, FormatGlyph, Status, Spinner } from '../ui'
 import { TopOrg } from '../Shell'
 import { get, patch } from '../api'
@@ -65,8 +67,8 @@ export function Library() {
   const list = (kits.data ?? []).filter((k) => !q || `${k.title} ${k.artifacts.map((a) => a.title).join(' ')}`.toLowerCase().includes(q.toLowerCase()))
   const arts = list.flatMap((k) => k.artifacts.map((a) => ({ ...a, kit: k })))
   return (
-    <Page title="Thư viện" sub="Khóa học, tài liệu và tài liệu nguồn của công ty.">
-      <Tabs value={tab} onChange={setTab} items={[['kits', 'Khóa học', kits.data?.length], ['arts', 'Tài liệu', arts.length], ['exams', 'Kho đề'], ['sources', 'Tài liệu nguồn']]} />
+    <Page title="Thư viện" sub="Khóa học, bộ slide, tài liệu và tài liệu nguồn của công ty.">
+      <Tabs value={tab} onChange={setTab} items={[['kits', 'Khóa học', kits.data?.length], ['slides', 'Bộ slide'], ['arts', 'Tài liệu', arts.length], ['exams', 'Kho đề'], ['sources', 'Tài liệu nguồn'], ['brand', 'Brand kit & Theme']]} />
       {(tab === 'kits' || tab === 'arts') && <div className="mt-5 flex w-[360px] items-center gap-2 rounded-lg border border-line px-3"><Search size={15} className="text-neutral-400" /><input value={q} onChange={(e) => setQ(e.target.value)} className="h-9 flex-1 text-[14px] outline-none" placeholder="Tìm theo tên" /></div>}
       {kits.isLoading && (tab === 'kits' || tab === 'arts') && <div className="mt-6"><Spinner /></div>}
       {tab === 'kits' && <div className="mt-5 grid grid-cols-3 gap-5">{list.map((k) => (
@@ -78,6 +80,8 @@ export function Library() {
         <tbody>{arts.map((a) => <tr key={a.id} onClick={() => nav(`/edit/${a.id}`)} className="cursor-pointer border-b border-line hover:bg-neutral-50"><td className="py-3"><span className="flex items-center gap-2 font-medium"><FormatGlyph type={a.type} size={15} />{a.title}</span></td><td className="text-neutral-600">{a.kit.title}</td><td><Status s={a.status} /></td><td className="text-neutral-500">{a.updated}</td></tr>)}</tbody></table>}
       {tab === 'exams' && <ExamBank />}
       {tab === 'sources' && <Sources />}
+      {tab === 'slides' && <SlideDecks />}
+      {tab === 'brand' && <BrandKits />}
     </Page>
   )
 }

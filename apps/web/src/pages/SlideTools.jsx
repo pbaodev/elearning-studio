@@ -90,7 +90,7 @@ function Pop({ label, icon: I, open, setOpen, children, extra, w = 260 }) {
 }
 
 /** Khung sửa một slide: thanh công cụ, thanh định dạng theo phần đang chọn, slide lớn sửa tại chỗ */
-export function SlideCanvas({ artId, s, n, total, upS, onDuplicate, onDelete, onUndo, onRedo, canUndo, canRedo, onBgAll, onFontAll, roomy }) {
+export function SlideCanvas({ artId, aiUrl, s, n, total, upS, onDuplicate, onDelete, onUndo, onRedo, canUndo, canRedo, onBgAll, onFontAll, roomy }) {
   const { say } = useStore()
   const [sel, setSel] = useState(null)
   const [menu, setMenu] = useState(null) // 'insert' | 'bg' | 'font'
@@ -276,19 +276,19 @@ export function SlideCanvas({ artId, s, n, total, upS, onDuplicate, onDelete, on
       </div>
       <ImagePicker open={!!pick} value={pick === 'replace' ? st.img : pick === 'bg' ? (cover ? s.img : s.bgImg) : pick === 'illus' ? s.img : undefined}
         title={{ illus: 'Ảnh minh họa', bg: 'Ảnh nền slide', insert: 'Chèn ảnh', replace: 'Đổi ảnh' }[pick] ?? 'Chọn ảnh'} onClose={() => setPick(null)} onPick={onPick} />
-      {ai && <SlideAi artId={artId} s={s} onClose={() => setAi(false)} onApply={(ns) => { upS((x) => { Object.assign(x, ns) }); say('AI đã sửa slide, bấm vào chữ để chỉnh tiếp') }} />}
+      {ai && <SlideAi url={aiUrl ?? `/artifacts/${artId}/ai-edit`} s={s} onClose={() => setAi(false)} onApply={(ns) => { upS((x) => { Object.assign(x, ns) }); say('AI đã sửa slide, bấm vào chữ để chỉnh tiếp') }} />}
     </div>
   )
 }
 
 /** Sửa nội dung slide bằng AI (giữ bố cục và định dạng) */
-function SlideAi({ artId, s, onClose, onApply }) {
+function SlideAi({ url, s, onClose, onApply }) {
   const { say } = useStore()
   const [t, setT] = useState('')
   const [busy, setBusy] = useState(false)
   const run = async (instruction) => {
     setBusy(true)
-    try { onApply(await post(`/artifacts/${artId}/ai-edit`, { kind: 'slide', value: s, instruction })); onClose() } catch (e) { say(e.message) } finally { setBusy(false) }
+    try { onApply(await post(url, { kind: 'slide', value: s, instruction })); onClose() } catch (e) { say(e.message) } finally { setBusy(false) }
   }
   return (
     <div className="fade mt-3 rounded-2xl border border-line bg-white p-4 shadow-pop">

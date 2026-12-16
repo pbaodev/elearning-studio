@@ -16,6 +16,7 @@ import { Preview } from './pages/Preview'
 import { Library, SettingsPage } from './pages/Lists'
 import { ReviewInbox, ReviewPage } from './pages/Review'
 import Users from './pages/Users'
+import { SlideStudio } from './pages/Slides'
 
 function Full({ children }) { return <div className="grid h-full place-items-center">{children}</div> }
 
@@ -96,6 +97,7 @@ export default function App() {
               <Route path="/kit/:id/plan" element={<Gate allow={E}><KitPlan /></Gate>} />
               <Route path="/kit/:id/outline" element={<OutlineRedirect />} />
               <Route path="/kit/:id" element={<Gate allow={E}><Keyed C={KitPage} /></Gate>} />
+              <Route path="/slides/:id" element={<Gate allow={E}><Wide what="soạn slide"><Keyed C={SlideStudio} /></Wide></Gate>} />
               <Route path="/edit/:aid" element={<Gate allow={E}><Wide what="soạn"><Keyed C={Editor} /></Wide></Gate>} />
               <Route path="/preview/:aid" element={<Gate><Wide what="xem trước"><Keyed C={Preview} /></Wide></Gate>} />
               <Route path="/review/:kitId" element={<Gate><Keyed C={ReviewPage} /></Gate>} />

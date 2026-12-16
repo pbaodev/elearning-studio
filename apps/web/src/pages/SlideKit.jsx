@@ -8,6 +8,8 @@
 import { Fragment, createContext, useContext, useState } from 'react'
 import { Move, RotateCw } from 'lucide-react'
 import { Thumb } from '../ui'
+import { IMG } from '../data'
+import { SlideDeco } from '../deckTheme'
 import { Editable, EditableList } from '../edit'
 import { u, BOLD_DEFAULT, clamp, elKind, isLine, TONES, fontStack, normRot } from '../slideModel'
 
@@ -131,10 +133,18 @@ export function Slide({ s, n, total, onEdit, sel, onSel, setSt }) {
       <div data-slide className={`relative h-full w-full ${fontStack(s.font) ? 'fx-font' : ''}`} style={{ containerType: 'inline-size', '--fx-f': fontStack(s.font) }}
         onPointerDown={ctx ? (e) => { if (!e.target.closest('[data-part]')) onSel(null) } : undefined}>
         <SlideBody s={s} n={n} total={total} onEdit={onEdit} />
+        <Logo />
         {(s.boxes ?? []).map((b) => <El key={b.id} b={b} />)}
       </div>
     </Ctx.Provider>
   )
+}
+
+/** Logo của brand kit, cùng vị trí với bản xuất PDF / PPTX */
+function Logo() {
+  const deco = useContext(SlideDeco)
+  if (!deco?.logo) return null
+  return <img src={IMG[deco.logo]?.src ?? deco.logo} alt="" draggable={false} className="pointer-events-none absolute object-contain object-right" style={{ right: u(60), top: u(21), width: u(112), height: u(36) }} />
 }
 
 /** Nền của slide thường: màu, hoặc ảnh có lớp phủ cho chữ dễ đọc */
@@ -145,6 +155,7 @@ function Backdrop({ s }) {
 }
 
 function SlideBody({ s, n, total, onEdit }) {
+  const deco = useContext(SlideDeco)
   const T = (k, ph, multi) => onEdit ? <Editable value={s[k] || ''} onChange={(v) => onEdit({ [k]: v })} className="block" placeholder={ph} multiline={multi} /> : s[k]
   const L = (k, render, ph = 'Nhập ý') => onEdit ? <EditableList items={s[k]?.length ? s[k] : ['']} onChange={(v) => onEdit({ [k]: v })} placeholder={ph} itemClass="block flex-1" render={render} /> : (s[k] || []).map((x, i) => <Fragment key={i}>{render(x, i)}</Fragment>)
   const cell = (path, v, ph) => onEdit ? <Editable value={v} className="block" placeholder={ph} onChange={(nv) => onEdit(path(nv))} /> : v
@@ -163,7 +174,7 @@ function SlideBody({ s, n, total, onEdit }) {
   }
   const dark = s.bgImg && s.bgTone === 'dark'
   return (
-    <div className="relative flex h-full flex-col overflow-hidden" style={{ padding: `${u(46)} ${u(60)} ${u(54)} ${u(64)}`, background: s.bg || '#fff' }}>
+    <div className="relative flex h-full flex-col overflow-hidden" style={{ padding: `${u(46)} ${u(60)} ${u(54)} ${u(64)}`, background: s.bg || 'var(--slide-bg, #fff)' }}>
       <Backdrop s={s} />
       <div className="absolute inset-y-0 left-0 bg-brand" style={{ width: u(8) }} />
       <div className={`relative flex h-full flex-col ${dark ? 'slide-on-dark' : ''}`}>
@@ -180,7 +191,7 @@ function SlideBody({ s, n, total, onEdit }) {
           {s.layout === 'image' && <div className="grid grid-cols-[1fr_0.9fr] items-start" style={{ gap: u(28) }}><div>{L('items', (x) => <div className="flex font-serif text-neutral-800" style={{ fontSize: u(18), gap: u(12), marginBottom: u(16) }}><span className="shrink-0 rounded-full bg-brand" style={{ width: u(8), height: u(8), marginTop: u(10) }} />{x}</div>)}</div><Thumb img={s.img || 'desk'} className="rounded-lg" ><div style={{ paddingTop: '68%' }} /></Thumb></div>}
         </>)}</div>
       </div>
-      <div className={`absolute flex items-center justify-between font-lato ${dark ? 'text-white/60' : 'text-neutral-400'}`} style={{ left: u(64), right: u(60), bottom: u(18), fontSize: u(11) }}><span>LMS · Công ty demo</span>{n && <span>{n}{total ? ` / ${total}` : ''}</span>}</div>
+      <div className={`absolute flex items-center justify-between font-lato ${dark ? 'text-white/60' : 'text-neutral-400'}`} style={{ left: u(64), right: u(60), bottom: u(18), fontSize: u(11) }}><span>{deco ? deco.footer : 'LMS · Công ty demo'}</span>{n && <span>{n}{total ? ` / ${total}` : ''}</span>}</div>
     </div>
   )
 }

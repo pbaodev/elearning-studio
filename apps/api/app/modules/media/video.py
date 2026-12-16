@@ -1,6 +1,5 @@
 """Dựng video từ slide + giọng đọc AI (giọng có sẵn), chép lời và chia chương theo thời lượng thật.
 Mỗi slide là một đoạn lưu theo hash nội dung: sửa slide hay lời đọc nào thì chỉ dựng lại đoạn đó."""
-import base64
 import hashlib
 import json
 import re
@@ -16,12 +15,11 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 
 from app.adapters.ai import is_mock, tts
-from app.adapters.preset_images import preset_jpeg
 from app.adapters.render import svg_to_png
 from app.modules.courses.content import VOICE, js_round, split_sentences
 from app.modules.courses.service import get_artifact, set_artifact
 from app.modules.courses.view import viewable
-from app.modules.media.images import load_image
+from app.modules.media.slide_assets import picture, slide_pictures
 from app.modules.media.slide_svg import ACCENT, slide_svg
 from app.shared import tables as t
 from app.shared.auth import AuthUser, current_user, require_editor
@@ -55,33 +53,6 @@ def _duration(file: Path) -> float:
         return 0.0
 
 
-def _picture(org_id: str, img: object) -> str | None:
-    """Ảnh của slide dạng data URI: ảnh tải lên/AI tạo đọc từ kho, ảnh có sẵn tải một lần rồi lưu đệm"""
-    if not isinstance(img, str) or not img:
-        return None
-    own = re.match(r"^/api/images/([\w-]+)$", img)
-    if own:
-        f = load_image(org_id, own.group(1))
-        return f"data:{f[0]};base64,{base64.b64encode(f[1]).decode()}" if f else None
-    jpg = preset_jpeg(img)
-    return f"data:image/jpeg;base64,{base64.b64encode(jpg).decode()}" if jpg else None  # không tải được ảnh thì slide vẫn dựng, chỉ thiếu ảnh
-
-
-def _slide_pictures(org_id: str, s: dict) -> dict[str, str]:
-    """Ảnh nền và ảnh chèn của slide, tải trước khi dựng"""
-    out: dict[str, str] = {}
-    if s.get("layout") != "cover" and s.get("bgImg"):
-        p = _picture(org_id, s["bgImg"])
-        if p:
-            out["bg"] = p
-    for b in s.get("boxes") or []:
-        if isinstance(b, dict) and b.get("kind") == "img":
-            p = _picture(org_id, b.get("img") or "desk")
-            if p:
-                out[f"el:{b.get('id')}"] = p
-    return out
-
-
 def _segment(org_id: str, folder: Path, s: dict, n: int, total: int, accent: str) -> tuple[Path, float, bool]:
     """Dựng một đoạn: ảnh slide + lời đọc (không có TTS thì im lặng theo độ dài lời)"""
     keyed = {k: v for k, v in s.items() if k not in ("id", "t")} | {"n": n, "total": total, "accent": accent, "v": RENDER_VERSION}
@@ -90,8 +61,8 @@ def _segment(org_id: str, folder: Path, s: dict, n: int, total: int, accent: str
     if file.exists():
         return file, _duration(file), True
     png, mp3 = folder / f"seg-{key}.png", folder / f"seg-{key}.mp3"
-    pic = _picture(org_id, s.get("img")) if s.get("layout") in ("cover", "image") else None
-    png.write_bytes(svg_to_png(slide_svg(s, n, total, accent, pic, _slide_pictures(org_id, s))))
+    pic = picture(org_id, s.get("img")) if s.get("layout") in ("cover", "image") else None
+    png.write_bytes(svg_to_png(slide_svg(s, n, total, accent, pic, slide_pictures(org_id, s))))
     notes = str(s.get("notes") or "").strip()
     voice = tts(org_id, notes) if notes else None
     video = ["-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", "10"]

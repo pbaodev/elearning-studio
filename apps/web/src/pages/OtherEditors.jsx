@@ -12,6 +12,7 @@ const artSet = (art, up) => (fn) => up((a) => fn({ artifacts: { [art.id]: a } })
 import { Editable, MiniBtn } from '../edit'
 import { Slide } from './SlideKit'
 import { SlideCanvas } from './SlideTools'
+import { DeckLinkButton } from './DeckLink'
 import { useCanvas, ZOOM_MIN, ZOOM_MAX } from '../useCanvas'
 
 /* ================= TÌNH HUỐNG ================= */
@@ -250,7 +251,7 @@ const readNotes = () => { try { return localStorage.getItem(NOTES_KEY) !== '0' }
 const isTyping = (t) => t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? '')
 
 /** Hoàn tác / làm lại cho cả bộ slide. Gõ chữ liên tục (nghỉ dưới 0,8 giây) gộp thành một bước; mỗi thao tác khác là một bước */
-function useSlideHistory(slides, write) {
+export function useSlideHistory(slides, write) {
   const h = useRef({ past: [], future: [], at: 0 })
   const now = useRef(slides); now.current = slides
   const [, bump] = useState(0)
@@ -319,7 +320,7 @@ export function DeckEditor({ art, kit, up, saveText, onRestored }) {
   return (
     <div className="flex h-full flex-col">
       <ArtifactTop art={art} kit={kit} saveText={saveText} onRestored={onRestored} onShare={() => setShare(true)} onPreview={() => setPresent(true)}
-        right={<button onClick={() => setVid(true)} className="mr-1 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1.5 text-[13px] font-semibold"><Film size={15} className="text-red-500" />Tạo video từ slide</button>} />
+        right={<><DeckLinkButton art={art} onChanged={onRestored} /><button onClick={() => setVid(true)} className="mr-1 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1.5 text-[13px] font-semibold"><Film size={15} className="text-red-500" />Tạo video từ slide</button></>} />
       <DraftBar art={art} />
       <div className="flex flex-1 overflow-hidden">
         <aside className="scroll-thin w-[240px] shrink-0 overflow-y-auto border-r border-line px-4 py-4">
