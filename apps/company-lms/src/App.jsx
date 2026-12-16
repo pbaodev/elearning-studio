@@ -44,10 +44,10 @@ export default function App() {
     try { localStorage.setItem(ROLE_KEY, r) } catch { /* không lưu được thì chỉ đổi trong phiên */ }
   }
   const go = (p) => { setPage(p); setMenu(false) }
-  const open = async (pkg, browse) => {
+  const open = async (pkg, browse, sco = null) => {
     // đề QTI: cổng tự hiển thị và chấm; khóa SCORM: chạy gói trong khung
     if (pkg.kind === 'qti') return setExam({ pkg, preview: browse })
-    try { await ensureWorker(); setPlay({ pkg, browse }) } catch (e) { toast(e.message) }
+    try { await ensureWorker(); setPlay({ pkg, browse, sco: sco ?? (pkg.scos ? pkg.scos[0] : null) }) } catch (e) { toast(e.message) }
   }
   const pending = useAttempts().filter((r) => r.t.status === 'grading').length
   const closed = (rec) => { setPlay(null); if (rec) toast(`Cổng đã ghi: ${statusText(rec)}`) }
@@ -95,13 +95,13 @@ export default function App() {
           {current[0] === 'courses' && <><Flow onImport={() => setImporting(true)} /><Inbox onOpen={(f, id) => { setInboxFile({ f, id }); setImporting(true) }} /><Courses onImport={() => setImporting(true)} onPreview={(p) => open(p, true)} /></>}
           {current[0] === 'reports' && <Reports />}
           {current[0] === 'grading' && <GradingQueue />}
-          {current[0] === 'mine' && <MyCourses learner={learner} onOpen={(p) => open(p, false)} />}
+          {current[0] === 'mine' && <MyCourses learner={learner} onOpen={(p, sco) => open(p, false, sco)} />}
         </main>
       </div>
 
       <ImportModal open={importing} file={inboxFile?.f ?? null} onImported={() => inboxFile && markImported(inboxFile.id)} onClose={() => { setImporting(false); setInboxFile(null) }} />
       {exam && (exam.preview ? <ExamPreview pkg={exam.pkg} onClose={() => setExam(null)} /> : <ExamPlayer pkg={exam.pkg} learner={learner} onClose={() => setExam(null)} />)}
-      {play && <Player pkg={play.pkg} browse={play.browse} learner={learner} onClose={closed} />}
+      {play && <Player key={play.sco?.id ?? 'sco'} pkg={play.pkg} sco={play.sco} browse={play.browse} learner={learner} onClose={closed} />}
       <Toaster />
     </div>
   )

@@ -35,8 +35,8 @@ export const ROLES = {
   practice: { name: 'Thực hành', types: ['text', 'scenario', 'guide'], desc: '' },
   reference: { name: 'Tham khảo', types: ['text', 'deck', 'video', 'guide'], desc: '' },
   knowledge_check: { name: 'Kiểm tra nhanh', types: ['exam'], desc: 'Kiểm tra nhanh: không tính điểm, làm xong là hoàn thành.' },
-  lesson_quiz: { name: 'Kiểm tra cuối bài', types: ['exam'], desc: 'Kiểm tra cuối bài: tính điểm, cần đạt điểm để hoàn thành bài.' },
-  final_assessment: { name: 'Đánh giá cuối khóa', types: ['exam'], assessment: true, desc: 'Đánh giá cuối khóa: tính điểm, quyết định đạt khóa học.' },
+  lesson_quiz: { name: 'Kiểm tra cuối bài', types: ['exam'], desc: 'Kiểm tra cuối bài: chấm ngay trong bài, cần đạt điểm để hoàn thành bài; không tính vào điểm khóa.' },
+  final_assessment: { name: 'Đánh giá cuối khóa', types: ['exam'], assessment: true, desc: 'Đánh giá cuối khóa: thi trên LMS (xuất QTI, rút câu theo ma trận), điểm quyết định đạt khóa học.' },
 }
 /** Mục đích chọn được cho một dạng item trong một loại bài */
 export const rolesFor = (type, lessonKind) => Object.entries(ROLES).filter(([, r]) => r.types.includes(type) && !!r.assessment === (lessonKind === 'assessment')).map(([k]) => k)

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, Eye, FileArchive, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { humanTime } from './scormApi'
 import { deletePackage, fmtSize } from './pkg'
-import { LEARNERS, attemptsOf, getRecord, isDone, recKey, resetRecord, statusOf, update, useData } from './store'
+import { LEARNERS, attemptsOf, courseRecord, getRecord, isDone, recKey, resetRecord, statusOf, update, useData } from './store'
 import { Avatar, Badge, Drawer } from './ui'
 import { fmtDate, fmtDateTime } from './format'
 import { toast } from './toast'
@@ -32,7 +32,7 @@ export function Courses({ onImport, onPreview }) {
           <thead className="border-b border-line bg-canvas"><tr><th className="th">Khóa học</th><th className="th">Loại gói</th><th className="th">Điểm đạt</th><th className="th">Học viên</th><th className="th text-right"> </th></tr></thead>
           <tbody className="divide-y divide-line">
             {packages.map((p) => {
-              const recs = p.assigned.map((a) => records[recKey(p.id, a.userId)] ?? {})
+              const recs = p.assigned.map((a) => courseRecord(p, a.userId, records))
               const done = recs.filter((r) => isDone(statusOf(r))).length
               return (
                 <tr key={p.id} className="cursor-pointer hover:bg-canvas" onClick={() => setOpen(p.id)}>
@@ -58,7 +58,7 @@ function CourseDrawer({ pkg, onClose, onPreview }) {
   if (!pkg) return null
   const remove = async () => {
     await deletePackage(pkg.id)
-    update((d) => ({ ...d, packages: d.packages.filter((p) => p.id !== pkg.id), records: Object.fromEntries(Object.entries(d.records).filter(([k]) => !k.startsWith(`${pkg.id}|`))) }))
+    update((d) => ({ ...d, packages: d.packages.filter((p) => p.id !== pkg.id), records: Object.fromEntries(Object.entries(d.records).filter(([k]) => !k.startsWith(`${pkg.id}|`) && !k.startsWith(`${pkg.id}#`))) }))
     toast('Đã gỡ khóa khỏi cổng đào tạo'); onClose()
   }
   const qti = pkg.kind === 'qti'
@@ -69,7 +69,7 @@ function CourseDrawer({ pkg, onClose, onPreview }) {
       <h3 className="mt-6 overline">Học viên được giao</h3>
       <div className="mt-2 divide-y divide-line rounded-lg border border-line">
         {pkg.assigned.map((a) => {
-          const l = learnerOf(a.userId), rec = getRecord(pkg.id, a.userId)
+          const l = learnerOf(a.userId), rec = courseRecord(pkg, a.userId)
           return (
             <div key={a.userId} className="px-4 py-3">
               <div className="flex items-center gap-3">
@@ -115,7 +115,7 @@ function CourseDrawer({ pkg, onClose, onPreview }) {
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
 export function Reports() {
   const { packages, records } = useData()
-  const rows = packages.flatMap((p) => p.assigned.map((a) => ({ p, a, l: learnerOf(a.userId), rec: records[recKey(p.id, a.userId)] ?? {} })))
+  const rows = packages.flatMap((p) => p.assigned.map((a) => ({ p, a, l: learnerOf(a.userId), rec: courseRecord(p, a.userId, records) })))
   const download = () => {
     const head = ['Khóa học', 'Mã nhân viên', 'Học viên', 'Trạng thái (lesson_status)', 'Điểm', 'Tổng thời gian (total_time)', 'Số phiên / lượt thi', 'Học gần nhất', 'Hạn']
     const body = rows.map(({ p, a, l, rec }) => [p.title, l.id, l.name, statusOf(rec), rec.score?.raw ?? '', rec.total_time ?? '', rec.attempts?.length ?? rec.sessions?.length ?? 0, rec.lastAt ? new Date(rec.lastAt).toISOString() : '', a.due ?? ''])

@@ -14,6 +14,7 @@ from app.modules.courses.knowledge import course_knowledge, lesson_knowledge
 from app.modules.courses.schemas import QuestionType
 from app.modules.courses.service import get_kit, is_bank, set_artifact
 from app.modules.courses.units import unit_hits
+from app.modules.exams.bank import bank_pool
 from app.modules.exams.matrix import DIFF_NAME, TYPE_NAME
 from app.modules.sources.service import Hit
 from app.shared import tables as t
@@ -50,6 +51,8 @@ class ExamSpec(BaseModel):
     passScore: int = Field(80, ge=1, le=100)
     attempts: int = Field(2, ge=1, le=10)
     proctor: bool = False
+    # rút câu đã duyệt trong ngân hàng của khóa trước (theo từng ô ma trận), AI chỉ soạn phần còn thiếu
+    fromBank: bool = False
 
     def outline(self) -> dict:
         return self.model_dump(exclude_none=True)
@@ -64,6 +67,8 @@ def check_matrix(spec: ExamSpec) -> None:
     if not spec.matrix:
         if not spec.levels:
             raise bad_request("Thêm ít nhất một dòng vào ma trận đề")
+        if spec.fromBank:
+            raise bad_request("Rút câu từ ngân hàng cần ma trận đề")
         return
     m = [c.model_dump() for c in spec.matrix]
     keys = [f"{c['type']}:{c['level']}" for c in m]
@@ -87,19 +92,20 @@ def exam_plan(k: dict, spec: ExamSpec) -> dict:
     }
 
 
-def _batches(spec: ExamSpec) -> list[dict]:
-    """Các lượt gọi AI: mỗi ô ma trận một lượt (chia nhỏ khi nhiều câu)"""
+def _batches(spec: ExamSpec, have: dict[str, int] | None = None) -> list[dict]:
+    """Các lượt gọi AI: mỗi ô ma trận một lượt (chia nhỏ khi nhiều câu); have: số câu đã có sẵn từ ngân hàng của từng ô"""
     if spec.matrix:
-        rows = [{"level": c.level, "count": c.count * spec.reserve, "types": [c.type], "label": f"{TYPE_NAME[c.type]} · {DIFF_NAME[c.level]}"} for c in spec.matrix]
+        rows = [{"level": c.level, "count": c.count * spec.reserve - (have or {}).get(f"{c.type}:{c.level}", 0), "types": [c.type],
+                 "label": f"{TYPE_NAME[c.type]} · {DIFF_NAME[c.level]}"} for c in spec.matrix]
     else:
         rows = [{"level": lv, "count": spec.perLevel, "types": spec.types, "label": f"độ khó {DIFF_NAME[lv]}"} for lv in spec.levels or []]
-    return [{**r, "count": min(CHUNK, r["count"] - i * CHUNK)} for r in rows for i in range(math.ceil(r["count"] / CHUNK))]
+    return [{**r, "count": min(CHUNK, r["count"] - i * CHUNK)} for r in rows if r["count"] > 0 for i in range(math.ceil(r["count"] / CHUNK))]
 
 
-def build_exam(k: dict, spec: ExamSpec, ctx: JobCtx, hits: list[Hit] | None = None) -> dict:
-    """Soạn ngân hàng câu theo ma trận: lần lượt từng ô để AI tránh câu trùng"""
-    questions: list[dict] = []
-    batches = _batches(spec)
+def build_exam(k: dict, spec: ExamSpec, ctx: JobCtx, hits: list[Hit] | None = None, bank: dict[str, list[dict]] | None = None) -> dict:
+    """Soạn ngân hàng câu theo ma trận: lần lượt từng ô để AI tránh câu trùng. bank: câu lấy sẵn từ Question Bank theo ô"""
+    questions: list[dict] = [q for qs in (bank or {}).values() for q in qs]
+    batches = _batches(spec, {key: len(qs) for key, qs in (bank or {}).items()})
     for i, b in enumerate(batches):
         ctx.report(10 + js_round(80 * i / len(batches)), f"AI soạn câu {b['label']}")
         questions.extend(generate_questions(k, b["level"], b["count"], spec.focus, [str(q.get("q")) for q in questions], b["types"], hits))
@@ -132,7 +138,11 @@ def generate_exam(ctx: JobCtx) -> dict | None:
     plan = (a["content"] or {}).get("plan") or {}
     try:
         k = get_kit(a["orgId"], a["kitId"])
-        content = build_exam(k, ExamSpec.model_validate(plan.get("outline") or {}), ctx, quiz_knowledge(k, a))
+        spec = ExamSpec.model_validate(plan.get("outline") or {})
+        bank = bank_pool(a["orgId"], k["id"], [c.model_dump() for c in spec.matrix], spec.reserve, a["id"]) if spec.fromBank and spec.matrix else None
+        if bank:
+            ctx.report(5, f"Lấy {sum(len(x) for x in bank.values())} câu đã duyệt từ ngân hàng")
+        content = build_exam(k, spec, ctx, quiz_knowledge(k, a), bank)
         set_artifact(a["id"], content={**content, "plan": plan}, status="published" if a["publishedVersion"] else "draft")
         return {"artifactId": a["id"]}
     except Exception:

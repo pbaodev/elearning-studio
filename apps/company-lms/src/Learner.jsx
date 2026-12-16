@@ -1,7 +1,7 @@
 // Màn nhân viên: khóa được giao trên cổng đào tạo, mở gói SCORM để học
 import { BookOpen, PlayCircle } from 'lucide-react'
 import { humanTime } from './scormApi'
-import { isDone, recKey, statusOf, useData } from './store'
+import { courseRecord, isDone, recKey, scoKey, statusOf, useData } from './store'
 import { Badge } from './ui'
 import { fmtDate, fmtDateTime } from './format'
 
@@ -30,8 +30,11 @@ export default function MyCourses({ learner, onOpen }) {
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {mine.map((p) => {
         const a = p.assigned.find((x) => x.userId === learner.id)
-        const rec = records[recKey(p.id, learner.id)] ?? {}
+        const rec = p.kind === 'qti' ? records[recKey(p.id, learner.id)] ?? {} : courseRecord(p, learner.id, records)
         const s = statusOf(rec)
+        const scoRec = (x) => records[recKey(scoKey(p.id, x.id), learner.id)] ?? {}
+        // gói nhiều SCO: mở mục đang học dở, chưa có thì mục đầu chưa xong
+        const nextSco = p.scos && (p.scos.find((x) => statusOf(scoRec(x)) === 'incomplete') ?? p.scos.find((x) => !isDone(statusOf(scoRec(x)))) ?? p.scos[0])
         return (
           <article key={p.id} className="card flex flex-col p-5">
             <div className="flex items-start justify-between gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted font-display text-[18px] font-semibold text-ink">{p.title.trim()[0]?.toUpperCase()}</span><Badge status={s} /></div>
@@ -43,7 +46,16 @@ export default function MyCourses({ learner, onOpen }) {
               {p.kind === 'qti' ? <><dt className="text-ink-subtle">Lượt đã dùng</dt><dd className="text-right font-medium">{(rec.attempts ?? []).filter((a) => a.status !== 'in_progress').length}/{p.exam.attempts}</dd></> : <><dt className="text-ink-subtle">Thời gian đã học</dt><dd className="text-right font-medium">{rec.total_time ? humanTime(rec.total_time) : '—'}</dd></>}
               <dt className="text-ink-subtle">Học gần nhất</dt><dd className="text-right font-medium">{fmtDateTime(rec.lastAt)}</dd>
             </dl>
-            <button className="btn-dark mt-5 w-full" onClick={() => onOpen(p)}><PlayCircle size={17} />{p.kind === 'qti' ? examAction(p, rec) : actionOf(s)}</button>
+            {p.scos && (
+              <ol className="mt-4 divide-y divide-line rounded-lg border border-line text-[13px]">
+                {p.scos.map((x) => (
+                  <li key={x.id}><button className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-canvas" onClick={() => onOpen(p, x)}>
+                    <span className="min-w-0 flex-1 truncate">{x.title}</span><Badge status={statusOf(scoRec(x))} />
+                  </button></li>
+                ))}
+              </ol>
+            )}
+            <button className="btn-dark mt-5 w-full" onClick={() => onOpen(p, nextSco)}><PlayCircle size={17} />{p.kind === 'qti' ? examAction(p, rec) : actionOf(s)}</button>
           </article>
         )
       })}

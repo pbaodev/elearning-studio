@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlignLeft, AlignCenter, AlignRight, Type, Sparkles, Plus, ArrowUp, ArrowDown, Copy, Trash2, X, Check, GripVertical, Code2, FileText, Wand2, AlertTriangle, PenLine } from 'lucide-react'
+import { AlignLeft, AlignCenter, AlignRight, Type, Sparkles, Plus, ArrowUp, ArrowDown, Copy, Trash2, X, Check, GripVertical, Code2, FileText, Wand2, AlertTriangle, PenLine, Library } from 'lucide-react'
 import { useStore, uid } from '../store'
 import { DIFFS, diffName, QTYPES, ROLES, questionFields } from '../data'
 import { TypePicker, MatrixEditor } from './QuizSheet'
@@ -10,6 +10,7 @@ import RichToolbar from '../RichToolbar'
 import { Editable, EditableList, MiniBtn } from '../edit'
 import { ArtifactTop, PublishModal, DraftBar } from './Common'
 import { useSkills } from './KitFlow'
+import { BankPicker } from './BankPicker'
 import { post } from '../api'
 
 const NEW_BLOCK = {
@@ -283,6 +284,7 @@ function QuizEditor({ art, up }) {
   const skills = useSkills()
   const [sel, setSel] = useState('settings')
   const [gen, setGen] = useState(false)
+  const [bank, setBank] = useState(false)
   const [ai, setAi] = useState(false)
   const qz = art.quiz
   const upQ = (fn) => up((a) => fn(a.quiz))
@@ -312,6 +314,7 @@ function QuizEditor({ art, up }) {
           ))}
           <div className="space-y-2 p-4">
             <button onClick={() => setGen(true)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300 bg-white py-2.5 text-[14px] font-semibold text-violet-700"><Wand2 size={16} />Sinh thêm câu bằng AI</button>
+            <button onClick={() => setBank(true)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-white py-2.5 text-[14px] font-semibold"><Library size={16} />Thêm từ ngân hàng câu</button>
             <AddQuestion onAdd={(t) => { const n = { id: uid('q'), type: t, level: 1, approved: false, q: '', ...questionFields(t) }; upQ((z) => { z.questions.push(n) }); setSel(n.id) }} />
           </div>
         </aside>
@@ -372,6 +375,7 @@ function QuizEditor({ art, up }) {
         </main>
       </div>
       <GenQuestions open={gen} onClose={() => setGen(false)} art={art} onAdd={(qs) => upQ((z) => { z.questions.push(...qs) })} />
+      <BankPicker open={bank} onClose={() => setBank(false)} art={art} onAdd={(qs) => upQ((z) => { z.questions.push(...qs) })} />
     </div>
   )
 }

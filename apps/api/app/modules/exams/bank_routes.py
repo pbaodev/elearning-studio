@@ -3,19 +3,20 @@ Tạo Quiz trong một khóa học (đặt ở một bài: Kiểm tra nhanh / Ki
 hoặc thẳng từ tài liệu nguồn (đề đứng riêng, nằm trong một khóa ẩn chỉ chứa đề đó để dùng chung luồng soạn, review, xuất)."""
 from typing import Annotated, Literal
 
-from fastapi import Body, Depends
-from pydantic import Field, StringConstraints
+from fastapi import Body, Depends, Query
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 
 from app.modules.courses.lessons import exam_placement
-from app.modules.courses.schemas import ItemRole
-from app.modules.courses.service import artifact_meta, create_artifact, get_kit, is_bank
+from app.modules.courses.schemas import ItemRole, QuestionType
+from app.modules.courses.service import artifact_meta, create_artifact, get_artifact, get_kit, is_bank, set_artifact
+from app.modules.exams.bank import import_questions, list_questions
 from app.modules.exams.spec import ExamSpec, check_matrix, exam_plan
 from app.shared import tables as t
 from app.shared.audit import audit
 from app.shared.auth import AuthUser, require_editor
 from app.shared.db import many, one
-from app.shared.errors import bad_request
+from app.shared.errors import bad_request, conflict
 from app.shared.http import TxRouter
 from app.shared.jobs import enqueue
 from app.shared.validation import Id
@@ -76,3 +77,34 @@ def create(u: Editor, body: NewExam = Body(...)) -> dict:
     job = enqueue(u.org_id, "exam.generate", {"artifactId": a["id"]}, u.id)
     audit(u, "exam.create", a["id"], {"from": body.from_, "matrix": [c.model_dump() for c in body.matrix] if body.matrix else None, "levels": body.levels})
     return {"id": a["id"], "kitId": kit["id"], "jobId": job["id"]}
+
+
+MAX_IMPORT = 50
+
+
+class ImportQuestions(BaseModel):
+    questionIds: list[Id] = Field(min_length=1, max_length=MAX_IMPORT)
+
+
+@router.get("/questions")
+def questions(u: Editor, kitId: Id | None = None, lessonId: Id | None = None, type: QuestionType | None = None,  # noqa: A002 - tên tham số API
+              level: int | None = Query(None, ge=1, le=3), approved: bool | None = None,
+              q: Annotated[str | None, StringConstraints(max_length=200)] = None) -> list[dict]:
+    """Ngân hàng câu: câu hỏi của mọi đề trong công ty, lọc theo khóa / bài / dạng / độ khó / đã duyệt; kèm các đề đang dùng câu"""
+    return list_questions(u.org_id, kitId, lessonId, type, level, approved, q.strip() if q else None)
+
+
+@router.post("/{artifact_id}/questions/import")
+def import_to_exam(artifact_id: str, body: ImportQuestions, u: Editor) -> dict:
+    """Thêm câu từ ngân hàng vào đề: chép bản chụp câu, giữ bankId (một câu dùng trong nhiều đề)"""
+    a = get_artifact(u.org_id, artifact_id)
+    if a["type"] != "exam":
+        raise bad_request("Chỉ thêm câu hỏi vào Quiz")
+    if a["status"] == "generating":
+        raise conflict("AI đang soạn đề này, đợi xong rồi thêm câu")
+    quiz = (a["content"] or {}).get("quiz") or {}
+    qs, added = import_questions(u.org_id, quiz.get("questions") or [], body.questionIds)
+    if added:
+        set_artifact(a["id"], content={**a["content"], "quiz": {**quiz, "questions": qs}})
+        audit(u, "exam.import_questions", a["id"], {"count": added})
+    return {"added": added, "skipped": len(body.questionIds) - added, "questions": len(qs)}

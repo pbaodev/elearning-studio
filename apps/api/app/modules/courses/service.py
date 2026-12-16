@@ -170,11 +170,12 @@ def create_artifact(k: dict, plan: dict, status: str = "generating", content: di
     if kind:
         check_placement(plan["type"], role, kind)
     last = scalar(select(func.max(_a.ord)).where(_a.lessonId == lesson_id)) if lesson_id else None
-    return one(t.artifacts.insert().values(
+    a = one(t.artifacts.insert().values(
         orgId=k["orgId"], kitId=k["id"], lessonId=lesson_id, ord=(last or 0) + 1 if lesson_id else 0, type=plan["type"], title=plan.get("title") or "Item mới",
         summary=plan.get("summary") or "", status=status, img=IMG_OF.get(plan["type"], "office"), content={**(content or {}), "plan": plan},
         role=role, required=required,
     ).returning(t.artifacts))
+    return set_artifact(a["id"], content=a["content"]) if plan["type"] == "exam" and (content or {}).get("quiz") else a
 
 
 def get_artifact(org_id: str, artifact_id: str) -> dict:
@@ -182,4 +183,12 @@ def get_artifact(org_id: str, artifact_id: str) -> dict:
 
 
 def set_artifact(artifact_id: str, **values: object) -> dict:
-    return one(update(t.artifacts).where(_a.id == artifact_id).values(**values, updatedAt=t.func_now()).returning(t.artifacts))
+    """Ghi item; nội dung Quiz đổi thì đồng bộ câu hỏi vào Question Bank (gán bankId cho câu mới)"""
+    a = one(update(t.artifacts).where(_a.id == artifact_id).values(**values, updatedAt=t.func_now()).returning(t.artifacts))
+    if a and a["type"] == "exam" and "content" in values:
+        from app.modules.exams.bank import sync_exam  # exams phụ thuộc courses: nhập muộn
+        qs = sync_exam(a)
+        if qs is not None:
+            content = {**a["content"], "quiz": {**a["content"]["quiz"], "questions": qs}}
+            a = one(update(t.artifacts).where(_a.id == artifact_id).values(content=content).returning(t.artifacts))
+    return a

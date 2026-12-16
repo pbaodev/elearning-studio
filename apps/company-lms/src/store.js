@@ -22,7 +22,20 @@ export const useData = () => useSyncExternalStore((f) => { subs.add(f); return (
 export const recKey = (pkgId, userId) => `${pkgId}|${userId}`
 export const getRecord = (pkgId, userId) => data.records[recKey(pkgId, userId)] ?? {}
 export const saveRecord = (pkgId, userId, rec) => update((d) => ({ ...d, records: { ...d.records, [recKey(pkgId, userId)]: rec } }))
-export const resetRecord = (pkgId, userId) => update((d) => ({ ...d, records: Object.fromEntries(Object.entries(d.records).filter(([k]) => k !== recKey(pkgId, userId))) }))
+export const resetRecord = (pkgId, userId) => update((d) => ({ ...d, records: Object.fromEntries(Object.entries(d.records).filter(([k]) => k !== recKey(pkgId, userId) && !(k.startsWith(`${pkgId}#`) && k.endsWith(`|${userId}`)))) }))
+
+/** Bản ghi của một mục học (SCO) trong gói nhiều SCO */
+export const scoKey = (pkgId, scoId) => `${pkgId}#${scoId}`
+/** Bản ghi cấp khóa: gói một SCO là bản ghi của SCO đó; gói nhiều SCO gộp các mục: xong khi mọi mục xong */
+export function courseRecord(pkg, userId, records = data.records) {
+  if (!pkg.scos) return records[recKey(pkg.id, userId)] ?? {}
+  const recs = pkg.scos.map((s) => records[recKey(scoKey(pkg.id, s.id), userId)] ?? {})
+  const started = recs.filter((r) => r.lastAt)
+  if (!started.length) return {}
+  const all = recs.every((r) => isDone(statusOf(r)))
+  return { lesson_status: all ? 'completed' : 'incomplete', lastAt: Math.max(...started.map((r) => r.lastAt)), firstAt: Math.min(...started.map((r) => r.firstAt ?? r.lastAt)),
+    sessions: started.flatMap((r) => r.sessions ?? []), done: recs.filter((r) => isDone(statusOf(r))).length }
+}
 
 export const STATUS = {
   'not attempted': { label: 'Chưa học', cls: 'bg-muted text-ink-muted' },

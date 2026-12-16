@@ -45,7 +45,6 @@ ROLE_NAMES = {INSTRUCTION: "Truyền đạt kiến thức", PRACTICE: "Thực h�
               KNOWLEDGE_CHECK: "Kiểm tra nhanh", LESSON_QUIZ: "Kiểm tra cuối bài", FINAL_ASSESSMENT: "Đánh giá cuối khóa"}
 ASSESSMENT_ROLES = (KNOWLEDGE_CHECK, LESSON_QUIZ, FINAL_ASSESSMENT)
 # Kiểm tra nhanh không tính điểm; Kiểm tra cuối bài và Đánh giá cuối khóa tính điểm trong gói SCORM
-GRADED_ROLES = (LESSON_QUIZ, FINAL_ASSESSMENT)
 ROLES_BY_TYPE: dict[str, tuple[str, ...]] = {
     TEXT: (INSTRUCTION, PRACTICE, REFERENCE),
     DECK: (INSTRUCTION, REFERENCE),

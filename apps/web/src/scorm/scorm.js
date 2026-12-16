@@ -16,9 +16,10 @@ const fmtSession = (ms) => {
   return `${p(Math.floor(s / 3600), 4)}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}.00`
 }
 
-export function connect(courseId) {
+/** scope: phần trong gói (gói theo bài: mỗi bài một SCO, lưu riêng) */
+export function connect(courseId, scope = '') {
   const api = findApi(window)
-  const key = `lms-scorm-${courseId}`
+  const key = `lms-scorm-${courseId}${scope ? `-${scope}` : ''}`
   const started = Date.now()
   let finished = false
   if (api) api.LMSInitialize('')
@@ -38,7 +39,10 @@ export function connect(courseId) {
     connected: !!api,
     student: api ? get('cmi.core.student_name') : '',
     load, save,
-    /** status: completed | passed | failed | incomplete */
+    /** vị trí đang học (khóa item), để lần sau vào thẳng chỗ học dở */
+    location: () => (api ? get('cmi.core.lesson_location') : localStorage.getItem(`${key}-at`) ?? ''),
+    setLocation(v) { if (api) { set('cmi.core.lesson_location', v); commit() } else { try { localStorage.setItem(`${key}-at`, v) } catch { /* trình duyệt chặn lưu trữ */ } } },
+    /** status: completed | incomplete. Gói không báo điểm: Quiz trong gói không tính vào điểm khóa (Q3) */
     report({ status: st, score }) {
       if (!api) return
       if (score != null) { set('cmi.core.score.min', 0); set('cmi.core.score.max', 100); set('cmi.core.score.raw', Math.round(score)) }

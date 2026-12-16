@@ -55,7 +55,7 @@ function QuizView({ art }) {
       <div className="text-[13px] font-semibold uppercase tracking-wider text-neutral-500">{ROLES[art.role]?.name ?? 'Quiz'}</div>
       <h1 className="mt-2 font-lato text-[30px] font-black">{art.title}</h1>
       <p className="mt-2 text-[14px] text-neutral-600">{art.summary}</p>
-      {off && quiz ? <button onClick={() => off.onQuiz(art)} className="btn-dark mt-6 h-11">Làm bài · {quiz.questions.length} câu{quiz.graded ? ` · đạt từ ${quiz.passScore}%` : ''}</button>
+      {off && quiz ? <button onClick={() => off.onQuiz(art)} className="btn-dark mt-6 h-11">Làm bài · {quiz.questions.length} câu{quiz.mustPass ? ` · đạt từ ${quiz.passScore}%` : ''}</button>
         : <div className="mt-6"><QuizSheet questions={art.questions} /></div>}
     </div>
   )

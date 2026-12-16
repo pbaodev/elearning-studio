@@ -8,10 +8,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 
 from app.db.seed_exam import seed_exam
 from app.modules.courses.items import QUIZ, TEXT, check_content, default_role
+from app.modules.courses.service import set_artifact
 from app.modules.identity.demo_accounts import ADMIN_EMAIL, AUTHOR_EMAIL, REVIEWER_EMAIL
 from app.modules.sources.pipeline import process_text_now
 from app.shared import tables as t
@@ -21,7 +22,7 @@ from app.shared.db import db, many, one
 DEMO_PASSWORD = "demo1234"
 P = json.loads((Path(__file__).parent / "seed-data" / "prototype.json").read_text(encoding="utf-8"))
 META_KEYS = {"id", "kitId", "type", "title", "summary", "status", "updated", "img", "viewers", "sessions", "done", "link", "tutor"}
-TABLES = ("orgs, users, sessions, skills, sources, doc_pages, doc_nodes, source_chunks, knowledge_units, knowledge_conflicts, kits, lessons, plan_messages, images, artifacts, course_releases, artifact_versions, kit_reviews, review_comments, "
+TABLES = ("orgs, users, sessions, skills, sources, doc_pages, doc_nodes, source_chunks, knowledge_units, knowledge_conflicts, kits, lessons, plan_messages, images, artifacts, questions, course_releases, artifact_versions, kit_reviews, review_comments, "
           "notifications, lms_exports, jobs, ai_usage, audit_logs")
 
 
@@ -185,7 +186,20 @@ def seed() -> SeedIds:
     final = one(t.lessons.insert().values(orgId=org_id, kitId=kit_ids["k-sec"], ord=99, kind="assessment", title="Đánh giá cuối khóa").returning(t.lessons.c.id))
     seed_exam(org_id, kit_ids["k-sec"], sec["img"], author, final["id"])
     _seed_reviews(org_id, author, reviewer, reviewer2, kit_ids, art_ids)
+    _seed_bank(org_id)
     return SeedIds(org_id, admin, author, reviewer, reviewer2, kit_ids)
+
+
+def _seed_bank(org_id: str) -> None:
+    """Đưa câu của các đề mẫu vào Question Bank (đề tạo qua API thì tự đồng bộ khi lưu)"""
+    _v = t.artifact_versions.c
+    for a in many(select(t.artifacts).where(t.artifacts.c.orgId == org_id, t.artifacts.c.type == "exam")):
+        b = set_artifact(a["id"], content=a["content"])
+        if a["publishedVersion"] and b["content"] != a["content"]:
+            # bản đã xuất bản giống hệt bản nháp: gắn bankId cho cả hai để "chưa đổi" vẫn đúng
+            v = one(select(t.artifact_versions).where(_v.artifactId == a["id"], _v.version == a["publishedVersion"]))
+            if v and v["content"] == a["content"]:
+                db().execute(update(t.artifact_versions).where(_v.artifactId == a["id"], _v.version == a["publishedVersion"]).values(content=b["content"]))
 
 
 def _seed_reviews(org_id: str, author_id: str, ha_id: str, nam_id: str, kits: dict[str, str], arts: dict[str, str]) -> None:

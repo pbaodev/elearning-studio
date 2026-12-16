@@ -58,6 +58,12 @@ export async function readPackage(file) {
   const title = text([...(org?.children ?? [])].find((c) => c.localName === 'title')) || text(item && [...item.children].find((c) => c.localName === 'title'))
   add(!!item, 'Có khóa học và mục học', item ? `"${title || 'không tên'}" · ${byTag(org, 'item').length} mục` : 'Manifest không có organization/item trỏ tới nội dung')
 
+  // mục lục: mọi mục trỏ tới nội dung (gói nhiều SCO, vd. mỗi bài một SCO); href kèm tham số của mục
+  const scos = org ? byTag(org, 'item').filter((i) => i.getAttribute('identifierref')).map((i) => {
+    const r = byTag(doc, 'resource').find((x) => x.getAttribute('identifier') === i.getAttribute('identifierref'))
+    return { id: i.getAttribute('identifier'), title: text([...i.children].find((c) => c.localName === 'title')), launch: `${r?.getAttribute('href') ?? ''}${i.getAttribute('parameters') ?? ''}` }
+  }) : []
+  if (scos.length > 1) add(true, 'Mục lục theo bài', `${scos.length} mục học (SCO), cổng theo dõi từng mục: ${scos.slice(0, 3).map((x) => x.title).join(', ')}${scos.length > 3 ? '…' : ''}`)
   const res = item && byTag(doc, 'resource').find((r) => r.getAttribute('identifier') === item.getAttribute('identifierref'))
   const href = res?.getAttribute('href') ?? ''
   const launch = href.split(/[?#]/)[0]
@@ -76,7 +82,7 @@ export async function readPackage(file) {
 
   return {
     checks, files, size,
-    info: { kind: 'scorm', title: title || file.name.replace(/\.zip$/i, ''), identifier: doc.documentElement.getAttribute('identifier') ?? '', version: ver, launch: href, mastery: Number.isFinite(mastery) ? mastery : null, fileCount: Object.keys(files).length, fileName: file.name },
+    info: { kind: 'scorm', title: title || file.name.replace(/\.zip$/i, ''), identifier: doc.documentElement.getAttribute('identifier') ?? '', version: ver, launch: href, mastery: Number.isFinite(mastery) ? mastery : null, scos: scos.length > 1 ? scos : null, fileCount: Object.keys(files).length, fileName: file.name },
   }
 }
 
@@ -96,7 +102,7 @@ export async function deletePackage(id) {
   await Promise.all((await cache.keys()).filter((r) => r.url.startsWith(prefix)).map((r) => cache.delete(r)))
 }
 
-export const launchUrl = (pkg) => `/pkg/${pkg.id}/${pkg.launch}`
+export const launchUrl = (pkg, sco = null) => `/pkg/${pkg.id}/${sco ? sco.launch : pkg.launch}`
 
 let worker
 /** Bật máy chủ tệp của gói (Service Worker) và chờ nó sẵn sàng */

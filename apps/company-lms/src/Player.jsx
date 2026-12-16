@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { ChevronLeft, Database, PanelRightClose, PanelRightOpen, Terminal, X } from 'lucide-react'
 import { createApi, ERRORS, humanTime } from './scormApi'
 import { launchUrl } from './pkg'
-import { getRecord, saveRecord } from './store'
+import { getRecord, saveRecord, scoKey } from './store'
 import { Badge } from './ui'
 import { fmtClock } from './format'
 
@@ -30,7 +30,9 @@ const FIELDS = [
 ]
 
 /** pkg: gói · learner: người học · browse: xem thử của quản trị, không ghi kết quả · onClose(record|null) */
-export default function Player({ pkg, learner, browse = false, onClose }) {
+/** sco: mục học trong gói nhiều SCO (mỗi mục một bản ghi riêng) */
+export default function Player({ pkg, sco = null, learner, browse = false, onClose }) {
+  const rid = sco ? scoKey(pkg.id, sco.id) : pkg.id
   const [log, setLog] = useState([])
   const [cmi, setCmi] = useState(null)
   const [savedAt, setSavedAt] = useState(null)
@@ -39,10 +41,10 @@ export default function Player({ pkg, learner, browse = false, onClose }) {
   const togglePanel = (on) => { setPanel(on); try { localStorage.setItem(PANEL_KEY, on ? '1' : '0') } catch { /* chỉ nhớ trong phiên */ } }
   const [tab, setTab] = useState('data')
   const [rt] = useState(() => createApi({
-    learner, pkg, browse, record: browse ? {} : getRecord(pkg.id, learner.id),
+    learner, pkg, browse, record: browse ? {} : getRecord(rid, learner.id),
     log: (e) => setLog((xs) => (xs.length >= MAX_LOG ? [...xs.slice(1 - MAX_LOG), e] : [...xs, e])),
     onChange: setCmi,
-    onSave: (rec) => { saveRecord(pkg.id, learner.id, rec); setSavedAt(Date.now()) },
+    onSave: (rec) => { saveRecord(rid, learner.id, rec); setSavedAt(Date.now()) },
   }))
 
   // API phải có sẵn ở cửa sổ cha trước khi gói tải
@@ -57,7 +59,7 @@ export default function Player({ pkg, learner, browse = false, onClose }) {
     flushSync(() => setFrameOn(false)) // gỡ khung: gói nhận pagehide và tự gọi LMSFinish
     rt.close()
     if (window.API === rt.api) delete window.API
-    onClose(browse ? null : getRecord(pkg.id, learner.id))
+    onClose(browse ? null : getRecord(rid, learner.id))
   }
   // đóng tab khi đang học: vẫn đóng phiên
   useEffect(() => {
@@ -73,12 +75,12 @@ export default function Player({ pkg, learner, browse = false, onClose }) {
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-white px-3 md:px-4">
         <button className="btn-ghost" onClick={exit}><ChevronLeft size={18} />Thoát khóa học</button>
         <span className="h-6 w-px shrink-0 bg-line" aria-hidden />
-        <div className="min-w-0 flex-1"><div className="truncate font-display text-[16px] font-medium tracking-[-0.02em]">{pkg.title}</div><div className="truncate text-[12px] text-ink-subtle">{browse ? 'Xem thử của quản trị · không ghi kết quả' : `${learner.name} · SCORM 1.2`}</div></div>
+        <div className="min-w-0 flex-1"><div className="truncate font-display text-[16px] font-medium tracking-[-0.02em]">{pkg.title}{sco ? ` · ${sco.title}` : ''}</div><div className="truncate text-[12px] text-ink-subtle">{browse ? 'Xem thử của quản trị · không ghi kết quả' : `${learner.name} · SCORM 1.2`}</div></div>
         <div className="hidden items-center gap-2 sm:flex">{browse ? <span className="rounded-lg bg-muted px-2 py-0.5 text-[12px] font-medium leading-5 text-ink-muted">Xem thử</span> : <Badge status={status} />}{!browse && score !== '' && score != null && <span className="text-[13px] font-medium">Điểm {score}</span>}</div>
         <button className={`btn-line btn-sm ${panel ? 'bg-muted' : ''}`} onClick={() => togglePanel(!panel)} aria-pressed={panel} aria-controls="scorm-panel">{panel ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}<span className="hidden md:inline">{panel ? 'Ẩn dữ liệu SCORM' : 'Xem dữ liệu SCORM'}</span></button>
       </header>
       <div className="relative flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 bg-muted">{frameOn && <iframe title={pkg.title} src={launchUrl(pkg)} className="h-full w-full border-0 bg-white" />}</div>
+        <div className="min-w-0 flex-1 bg-muted">{frameOn && <iframe title={pkg.title} src={launchUrl(pkg, sco)} className="h-full w-full border-0 bg-white" />}</div>
         {panel && (
           <aside id="scorm-panel" className="absolute inset-y-0 right-0 flex w-[min(400px,100vw)] flex-col border-l border-line bg-white shadow-pop lg:static lg:shadow-none" aria-label="Dữ liệu SCORM gói gửi về">
             <div className="flex items-start gap-2 border-b border-line px-4 py-3">

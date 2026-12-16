@@ -157,16 +157,32 @@ Trước đây đề chọn "mức 1–3", mà mỗi mức lại gắn sẵn d�
 | Giới hạn | Tối đa 50 câu mỗi đề, 100 câu ngân hàng | Giữ thời gian AI soạn và chi phí trong tầm |
 | Đề cũ (chưa có ma trận) | Vẫn chạy như trước: rút ngẫu nhiên `pick` câu | Không phải soạn lại |
 
+## 6b. Question Bank và SCORM theo cây bài (Phase 4)
+
+| Vấn đề | Chọn | Vì sao |
+|---|---|---|
+| Nơi lưu câu | Bảng `questions` là bản gốc; `content.quiz.questions` của đề là bản chụp có phiên bản, mỗi câu mang `bankId` | Đề đã xuất bản không đổi khi câu ở đề khác bị sửa |
+| Đồng bộ | Mỗi lần lưu nội dung đề: câu mới → dòng mới (`originId` = đề); câu của đề → cập nhật; câu mượn bị sửa → tách câu mới; đề gốc bỏ câu → `archived`. Câu của đề gốc nhận theo `id` câu vì trình soạn tự lưu không nhận lại `bankId` | Không sinh câu trùng, không sửa ngầm đề khác |
+| Dùng lại | Trình soạn Quiz → **Thêm từ ngân hàng câu** (chép câu kèm `bankId` ngay trên máy); API `POST /api/exams/:id/questions/import` | Tự lưu không ghi đè câu vừa thêm |
+| Đề rút từ ngân hàng | `fromBank`: mỗi ô ma trận lấy câu đã duyệt của khóa trước, AI chỉ soạn phần thiếu | Đề chính thức dùng câu đã qua duyệt |
+| Đánh giá cuối khóa | Không vào gói SCORM, chỉ xuất QTI (Q3) | Giữ bảo mật đáp án, LMS chấm và lưu điểm |
+| Lesson Quiz | Chấm trong trình học, phải đạt mới tính xong (`mustPass`), không báo điểm, không có `masteryscore` | Luyện tập, không tính điểm khóa (Q3) |
+| Số SCO | Mặc định một SCO; chọn `?sco=lesson` để mỗi bài một item, `parameters="?lesson=<id>"` (Q2) | Nhiều LMS chỉ chạy tốt một SCO |
+| Tiến độ | Lưu theo `key` (8 ký tự đầu id item), vị trí đang học ở `cmi.core.lesson_location` | Đổi thứ tự bài không làm lệch tiến độ; Học tiếp mở đúng mục |
+
+API: `GET /api/exams/questions?kitId&lessonId&type&level&approved&q`, `POST /api/exams/:id/questions/import {questionIds}`, `GET /api/kits/:id/export/scorm?sco=single|lesson`, `GET /api/kits/:id/releases/:v/scorm?sco=…`.
+
 ## 7. Kiểm thử
 
-- `npm test`: 163 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
+- `npm test`: 173 test pytest (FastAPI TestClient, DB `lms_studio_test`, AI / email / LMS đều giả lập), gồm toàn bộ test chuyển từ bản Node và các phần mới:
   - `test_planning.py`: số bài, quy tắc chọn định dạng, co giãn thời lượng ±20% (30–120 phút), cảnh báo độ phủ / tài liệu mỏng, diff, đọc thời lượng trả lời; câu hỏi lại; kế hoạch có mục tiêu gắn đơn vị kiến thức; lệnh chat → đề xuất → áp dụng / bỏ / stale; sửa tay; duyệt → item trích `unitIds` (E2E mức API); QA liệt kê mục tiêu chưa phủ.
   - `test_kits.py`: kế hoạch → item ngang hàng theo kế hoạch, schema nội dung từ chối `lessons`, knowledge refs, vị trí cảnh báo theo khối, AI thêm khối.
   - `test_lessons.py`, `test_item_migration.py`: bài học, mục tiêu, metadata và role item, Quiz theo bài, release chụp cấu trúc và phát hiện đổi thứ tự / chuyển bài, migration Bài đọc cũ.
   - `test_documents.py`: bộ tài liệu mẫu (PDF có bảng và đoạn qua trang, DOCX, PPTX, XLSX, MD) + ảnh chụp cây cấu trúc; chunker không cắt bảng, bảng lớn chia theo dòng lặp tiêu đề, overlap, ranh giới mục; trang của câu trích; eval trích xuất (precision trích dẫn); PDF scan có / không có OCR rồi thử lại; tài liệu 300 trang lỗi giữa chừng thử lại tiếp từ phần lỗi; giới hạn trang; tìm kiếm lai (mã lỗi, gõ không dấu); trùng / mâu thuẫn và chọn nguồn; bản mới lưu trữ đơn vị cũ; tệp trùng bị từ chối.
   - `test_bank.py`: Kho đề, ma trận đề và gói QTI theo ô, từ chối ma trận trùng ô / quá lớn, đề từ khóa / từ tài liệu, dạng Đúng/Sai.
   - `test_reviews.py`, `test_users.py`: phạm vi xem của reviewer, mời, góp ý, kết luận, vòng mới; chỉ admin quản trị, hết phiên khi đổi vai / khóa.
-  - `test_export.py`: gói SCORM nhóm theo bài, Lesson Quiz tính điểm, gói SCORM của một release, đề QTI.
+  - `test_assessment.py`: schema manifest (một SCO / mỗi bài một SCO), Đánh giá cuối khóa không vào SCORM, key ổn định, ngân hàng đồng bộ không trùng, dùng lại câu giữa hai đề, đề `fromBank` xuất QTI.
+  - `test_export.py`: gói SCORM nhóm theo bài, Lesson Quiz phải đạt (chấm cục bộ), gói SCORM của một release, đề QTI.
   - `test_notifications.py`: thông báo khi mời, mời lại, kết luận, góp ý; gộp góp ý liên tiếp tới khi đọc; email qua job nền; không gửi khi lời mời đã bị bỏ; nhắc hạn một lần mỗi vòng; chỉ xem và đánh dấu thông báo của mình.
   - `test_lms_export.py`: gửi đúng phiên bản đã ghim kể cả khi xuất bản v2 sau đó, header và token, LMS từ chối (4xx, không thử lại), LMS lỗi (5xx, thử lại rồi báo lỗi), gửi lại, chưa cấu hình, phân quyền.
 - Kiểm tra trên trình duyệt (Chrome không giao diện, hồ sơ tạm, DB riêng, API Python + worker): ba vai, luồng mời → góp ý → kết luận → gửi lại; luồng chi tiết → dàn ý → nội dung → chốt → định dạng; tạo đề theo ma trận; chuông thông báo và email trong Mailpit; gửi khóa sang LMS demo → "LMS đã nhận" → LMS demo **Xem và nhập**.

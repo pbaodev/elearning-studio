@@ -30,34 +30,49 @@ function unitsOf(a) {
   return []
 }
 
-const lms = connect(C.course.id)
-const saved = lms.load()
-// tiến độ lưu gọn theo chỉ số để vừa giới hạn 4096 ký tự của SCORM 1.2
-const state = {
-  done: C.items.map((a, i) => (saved.p?.[i] ?? []).map((j) => unitsOf(a)[j]).filter(Boolean)),
-  quiz: saved.q ?? {},
+// Gói theo bài (?lesson=<id>): mỗi bài là một SCO riêng trên LMS, chỉ hiện bài đó
+const SCOPE = new URLSearchParams(window.location.search).get('lesson') ?? ''
+C.lessons = (C.lessons ?? []).map((l, i) => ({ ...l, no: i + 1 }))
+if (SCOPE && C.lessons?.some((l) => l.id === SCOPE)) {
+  C.lessons = C.lessons.filter((l) => l.id === SCOPE)
+  C.items = C.items.filter((a) => a.lessonId === SCOPE)
 }
+const lms = connect(C.course.id, SCOPE)
+const saved = lms.load()
+const keyOf = (a) => a.key ?? a.id
+/** Tiến độ lưu theo khóa ổn định của item (p: khóa → chỉ số các phần đã học, q: khóa → điểm Quiz), vừa 4096 ký tự của
+ * SCORM 1.2 và không lệch khi bản phát hành sau thêm / bớt / đổi thứ tự item. Dữ liệu kiểu cũ (mảng theo thứ tự) vẫn đọc được. */
+function restore(s) {
+  const byIndex = Array.isArray(s.p)
+  const p = (a, i) => (byIndex ? s.p[i] : s.p?.[keyOf(a)]) ?? []
+  const q = (a, i) => (byIndex ? s.q?.[i] : s.q?.[keyOf(a)])
+  return {
+    done: C.items.map((a, i) => p(a, i).map((j) => unitsOf(a)[j]).filter(Boolean)),
+    quiz: Object.fromEntries(C.items.map((a, i) => [i, q(a, i)]).filter(([, x]) => x != null)),
+  }
+}
+const state = restore(saved)
 const pct = (i) => { const u = unitsOf(C.items[i]); return u.length ? Math.round((100 * state.done[i].length) / u.length) : 100 }
-/** Hoàn thành item: Kiểm tra nhanh (không tính điểm) chỉ cần làm; Quiz tính điểm cần đạt điểm; item khác học hết các phần */
+/** Hoàn thành item: Kiểm tra nhanh chỉ cần làm; Kiểm tra cuối bài cần đạt điểm (chấm tại chỗ); item khác học hết các phần */
 function itemDone(i) {
   const quiz = C.items[i].offlineQuiz
   if (!quiz) return pct(i) >= 100
-  if (!quiz.graded) return state.quiz[i] != null
+  if (!quiz.mustPass) return state.quiz[i] != null
   return state.quiz[i] >= quiz.passScore
 }
 // chỉ item bắt buộc quyết định hoàn thành khóa
 const courseDone = () => C.items.every((a, i) => a.required === false || itemDone(i))
 
 function persist() {
-  lms.save({ p: C.items.map((a, i) => state.done[i].map((u) => unitsOf(a).indexOf(u)).filter((j) => j >= 0)), q: state.quiz })
-  const all = courseDone()
-  // điểm báo về LMS: trung bình các Quiz tính điểm đã làm
-  const scores = Object.entries(state.quiz).filter(([i]) => C.items[i]?.offlineQuiz?.graded).map(([, x]) => x)
-  const score = scores.length ? scores.reduce((n, x) => n + x, 0) / scores.length : null
-  const hasQuiz = C.items.some((a) => a.offlineQuiz?.graded)
-  lms.report({ status: all ? (hasQuiz ? 'passed' : 'completed') : 'incomplete', score })
+  const p = Object.fromEntries(C.items.map((a, i) => [keyOf(a), state.done[i].map((u) => unitsOf(a).indexOf(u)).filter((j) => j >= 0)]).filter(([, x]) => x.length))
+  const q = Object.fromEntries(Object.entries(state.quiz).map(([i, x]) => [keyOf(C.items[i]), x]))
+  lms.save({ v: 2, p, q })
+  // Quiz trong gói không tính vào điểm khóa (Q3): chỉ báo hoàn thành; điểm chính thức ở Đánh giá cuối khóa (QTI)
+  lms.report({ status: courseDone() ? 'completed' : 'incomplete' })
   window.dispatchEvent(new Event('lms-progress'))
 }
+// học dở lần trước ở item nào
+const lastAt = () => { const i = C.items.findIndex((a) => keyOf(a) === lms.location()); return i >= 0 && !itemDone(i) ? i : -1 }
 
 // Trình học dùng chung gọi API; trong gói chỉ có ghi tiến độ là xử lý cục bộ
 window.__LMS_OFFLINE__ = async (path, { method, body }) => {
@@ -92,10 +107,13 @@ function ItemRow({ a, i, onOpen }) {
   )
 }
 
+const lessonMinutes = (rows) => rows.reduce((n, [a]) => n + (a.minutes ?? 0), 0)
+
 function Home({ onOpen }) {
   useTick()
   const total = Math.round(C.items.reduce((n, _, i) => n + (itemDone(i) ? 100 : pct(i)), 0) / C.items.length)
-  const next = C.items.findIndex((_, i) => !itemDone(i))
+  const resume = lastAt()
+  const next = resume >= 0 ? resume : C.items.findIndex((_, i) => !itemDone(i))
   return (
     <div className="mx-auto max-w-[880px] px-6 pb-20 pt-8">
       <Thumb img={C.course.img} className="h-48 rounded-2xl"><div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -103,13 +121,18 @@ function Home({ onOpen }) {
       {C.course.desc && <p className="mt-5 font-serif text-[17px] leading-relaxed text-neutral-800">{C.course.desc}</p>}
       <div className="mt-5 flex items-center gap-4 rounded-2xl border border-line px-5 py-4">
         <div className="flex flex-1 items-center gap-3"><div className="h-2 flex-1 rounded-full bg-neutral-200"><div className="h-2 rounded-full bg-brand" style={{ width: `${total}%` }} /></div><span className="text-[14px] font-semibold">{total}%</span></div>
-        {next >= 0 && <button onClick={() => onOpen(next)} className="btn-dark h-10 shrink-0">{pct(next) > 0 ? 'Học tiếp' : 'Bắt đầu'}: {FORMATS[C.items[next].type].name}<ArrowRight size={16} /></button>}
+        {next >= 0 && <button onClick={() => onOpen(next)} className="btn-dark h-10 shrink-0">{resume >= 0 || pct(next) > 0 ? 'Học tiếp' : 'Bắt đầu'}: {FORMATS[C.items[next].type].name}<ArrowRight size={16} /></button>}
       </div>
       {(C.lessons ?? [{ id: null, title: '' }]).map((l, li) => {
         const rows = C.items.map((a, i) => [a, i]).filter(([a]) => l.id == null || a.lessonId === l.id)
         return (
           <section key={l.id ?? 'all'} className="mt-6">
-            {l.title && <h2 className="mb-2 font-lato text-[18px] font-bold">{l.kind === 'assessment' ? l.title : `Bài ${li + 1}: ${l.title}`}</h2>}
+            {l.title && (
+              <div className="mb-2 flex items-baseline gap-3">
+                <h2 className="flex-1 font-lato text-[18px] font-bold">{l.kind === 'assessment' ? l.title : `Bài ${l.no ?? li + 1}: ${l.title}`}</h2>
+                <span className="text-[13px] text-neutral-500">{rows.filter(([, i]) => itemDone(i)).length}/{rows.length} đã xong{lessonMinutes(rows) ? ` · ${lessonMinutes(rows)} phút` : ''}</span>
+              </div>
+            )}
             <div className="divide-y divide-line rounded-2xl border border-line">{rows.map(([a, i]) => <ItemRow key={a.id} a={a} i={i} onOpen={onOpen} />)}</div>
           </section>
         )
@@ -126,6 +149,7 @@ function App() {
   const top = useRef(null)
   const art = useMemo(() => (open == null ? null : { ...C.items[open], progress: { done: state.done[open], percent: pct(open) } }), [open])
   const back = () => { setOpen(null); setQuiz(false) }
+  useEffect(() => { if (open != null) lms.setLocation(keyOf(C.items[open])) }, [open])
   useEffect(() => { top.current?.scrollTo(0, 0) }, [open, quiz])
   const ctx = useMemo(() => ({ onQuiz: () => setQuiz(true), onExit: back }), [])
   return (

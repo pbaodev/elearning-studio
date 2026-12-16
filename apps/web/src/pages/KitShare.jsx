@@ -68,19 +68,23 @@ export function KitExportModal({ open, onClose, kit, onChanged }) {
 /** Xuất SCORM 1.2: xem trước phần nào vào gói, tải gói về để đưa lên LMS khác */
 function ScormExport({ kit }) {
   const info = useQuery({ queryKey: ['scorm-info', kit.id], queryFn: () => get(`/kits/${kit.id}/export/scorm/info`) })
+  // một SCO (mặc định, tương thích mọi LMS) hay mỗi bài một SCO (LMS hiện mục lục và theo dõi từng bài)
+  const [sco, setSco] = useState('single')
   if (info.isLoading) return <Spinner size={20} w={2} />
   const inc = info.data?.included ?? [], exc = info.data?.excluded ?? []
   return (<>
-    <p className="text-[14px]">Gói SCORM 1.2 đưa được lên LMS khác của công ty (Moodle, SAP SuccessFactors, Cornerstone, Docebo…). Gói dùng bản đã xuất bản, cùng giao diện học; LMS ghi nhận hoàn thành, điểm bài luyện tập và tiến độ học dở.</p>
+    <p className="text-[14px]">Gói SCORM 1.2 đưa được lên LMS khác của công ty (Moodle, SAP SuccessFactors, Cornerstone, Docebo…). Gói dùng bản đã xuất bản, cùng giao diện học theo từng bài; LMS ghi nhận hoàn thành và tiến độ học dở. Quiz trong bài chấm ngay trong gói, không tính vào điểm khóa.</p>
+    <div className="mt-3 grid grid-cols-2 gap-2 text-[13px]">{[['single', 'Một SCO (khuyên dùng)', 'Mục lục theo bài nằm trong gói; LMS thấy một khóa, một trạng thái'], ['lesson', 'Mỗi bài một SCO', 'LMS hiện mục lục và theo dõi từng bài; một số LMS xử lý nhiều SCO chưa tốt']].map(([k, t, d]) => (
+      <button key={k} type="button" aria-pressed={sco === k} onClick={() => setSco(k)} className={`rounded-xl border px-3 py-2 text-left ${sco === k ? 'border-ink bg-neutral-50' : 'border-line hover:bg-neutral-50'}`}><div className="font-semibold">{t}</div><div className="text-neutral-600">{d}</div></button>))}</div>
     <div className="mt-3 rounded-xl border border-line">
       <div className="border-b border-line px-4 py-2 text-[13px] font-semibold text-neutral-500">Có trong gói ({inc.length})</div>
       {inc.map((x) => <div key={x.id} className="flex items-center gap-2 border-b border-line px-4 py-2 text-[14px] last:border-0"><FormatGlyph type={x.type} size={15} /><span className="w-28 shrink-0 text-neutral-500">{FORMATS[x.type].name}</span><span className="flex-1 truncate">{x.title}</span><Check size={15} className="text-emerald-600" /></div>)}
       {!inc.length && <div className="px-4 py-3 text-[14px] text-neutral-500">Chưa có tài liệu nào đã xuất bản.</div>}
     </div>
     {exc.length > 0 && <div className="mt-3 rounded-xl bg-neutral-50 px-4 py-3 text-[13px] text-neutral-600"><div className="mb-1 font-semibold">Không đưa vào gói</div>{exc.map((x) => <div key={x.id}>{x.title}: {x.reason}</div>)}</div>}
-    <p className="mt-3 text-[12px] text-neutral-500">Đề kiểm tra chính thức không vào gói SCORM để giữ bảo mật đề. Muốn LMS công ty tự quản lý và chấm đề, tải riêng đề kèm đáp án ở mục dưới.</p>
+    <p className="mt-3 text-[12px] text-neutral-500">Đề kiểm tra chính thức và Đánh giá cuối khóa không vào gói SCORM để giữ bảo mật đề. Muốn LMS công ty tự quản lý và chấm đề, tải riêng đề kèm đáp án ở mục dưới.</p>
     {import.meta.env.DEV && <p className="mt-2 text-[12px] text-neutral-500">Thử ngay: tải gói rồi nhập vào <a className="font-semibold text-ink underline" href={`${location.protocol}//${location.hostname}:5196`} target="_blank" rel="noopener noreferrer">LMS công ty (demo)</a> để xem LMS khác nhận gói, chạy và ghi kết quả thế nào.</p>}
-    <div className="mt-4 flex justify-end border-t border-line pt-4"><a href={inc.length ? `/api/kits/${kit.id}/export/scorm` : undefined} aria-disabled={!inc.length} className={`btn-dark ${inc.length ? '' : 'pointer-events-none opacity-40'}`}><Download size={16} />Tải gói SCORM (.zip)</a></div>
+    <div className="mt-4 flex justify-end border-t border-line pt-4"><a href={inc.length ? `/api/kits/${kit.id}/export/scorm?sco=${sco}` : undefined} aria-disabled={!inc.length} className={`btn-dark ${inc.length ? '' : 'pointer-events-none opacity-40'}`}><Download size={16} />Tải gói SCORM (.zip)</a></div>
     {info.data?.exams?.length > 0 && <ExamExport kit={kit} exams={info.data.exams} />}
   </>)
 }
@@ -196,10 +200,10 @@ export function ExamCreateModal({ open, onClose, kit, lesson, onCreated }) {
   const chosen = kit ?? ready.find((k) => k.id === kitId)
   const inLesson = !!lesson && lesson.kind !== 'assessment'
   const roles = rolesFor('exam', lesson?.kind ?? 'assessment')
-  const [o, setO] = useState(() => ({ title: '', focus: '', matrix: DEFAULT_MATRIX, reserve: 2, mode: 'official', minutes: 30, passScore: 80, attempts: 2 }))
+  const [o, setO] = useState(() => ({ title: '', focus: '', matrix: DEFAULT_MATRIX, reserve: 2, mode: 'official', minutes: 30, passScore: 80, attempts: 2, fromBank: false }))
   const [role, setRole] = useState(roles[0])
   // Quiz trong bài mặc định luyện tập (vào gói SCORM); Đánh giá cuối khóa mặc định thi chính thức (xuất QTI)
-  useEffect(() => { if (open) { setRole(rolesFor('exam', lesson?.kind ?? 'assessment')[inLesson ? 1 : 0]); setO((x) => ({ ...x, mode: inLesson ? 'practice' : 'official' })) } }, [open, lesson?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setRole(rolesFor('exam', lesson?.kind ?? 'assessment')[inLesson ? 1 : 0]); setO((x) => ({ ...x, mode: inLesson ? 'practice' : 'official', fromBank: !inLesson && !!kit })) } }, [open, lesson?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false)
   const set = (k, v) => setO((x) => ({ ...x, [k]: v }))
   const perExam = o.matrix.reduce((n, c) => n + c.count, 0)
@@ -212,7 +216,7 @@ export function ExamCreateModal({ open, onClose, kit, lesson, onCreated }) {
     const spec = o
     try {
       const place = lesson ? { lessonId: lesson.id, role } : {}
-      const r = await post('/exams', bySources ? { ...spec, from: 'sources', sourceIds } : { ...spec, from: 'kit', kitId: kit?.id ?? kitId, ...place })
+      const r = await post('/exams', bySources ? { ...spec, fromBank: false, from: 'sources', sourceIds } : { ...spec, from: 'kit', kitId: kit?.id ?? kitId, ...place })
       say('AI đang soạn Quiz'); onCreated(r); onClose()
     } catch (e) { say(e.message) } finally { setBusy(false) }
   }
@@ -243,6 +247,8 @@ export function ExamCreateModal({ open, onClose, kit, lesson, onCreated }) {
           <div className="mb-1 font-medium">Ma trận đề</div>
           <MatrixEditor value={o.matrix} onChange={(v) => set('matrix', v)} />
         </div>
+        {!bySources && <label className="flex items-start gap-2 rounded-xl border border-line px-3 py-2.5"><input type="checkbox" className="mt-1" checked={o.fromBank} onChange={(e) => set('fromBank', e.target.checked)} />
+          <span><span className="font-medium">Rút câu đã duyệt từ ngân hàng câu của khóa</span><span className="block text-[12px] text-neutral-600">Dùng lại câu của các Quiz trong bài theo từng ô ma trận; AI chỉ soạn phần còn thiếu.</span></span></label>}
         <label className="block"><div className="mb-1 font-medium">Câu dự phòng</div>
           <select className="field py-2" value={o.reserve} onChange={(e) => set('reserve', +e.target.value)}>
             <option value={1}>Không dự phòng: mọi lượt thi cùng một bộ câu ({perExam} câu)</option>

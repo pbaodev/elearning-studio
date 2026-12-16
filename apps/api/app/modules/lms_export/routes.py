@@ -15,7 +15,7 @@ from app.modules.courses.releases import get_release, snapshot_of, snapshot_vers
 from app.modules.courses.service import get_kit
 from app.modules.courses.view import published_content
 from app.modules.exams.qti import build_exam_package
-from app.modules.lms_export.scorm import build_scorm, offline_quiz, quiz_skip_reason
+from app.modules.lms_export.scorm import ScoMode, build_scorm, offline_quiz, quiz_skip_reason
 from app.modules.notifications.service import Notice, notify
 from app.shared import tables as t
 from app.shared.audit import audit
@@ -65,22 +65,23 @@ def scorm_info(kit_id: str, u: Editor) -> dict:
         if offline_quiz(content.get("quiz"), a["role"]):
             included.append({"id": a["id"], "type": a["type"], "title": a["title"], "version": a["publishedVersion"]})
         else:
-            excluded.append({"id": a["id"], "type": a["type"], "title": a["title"], "reason": quiz_skip_reason(content.get("quiz") or {})})
+            excluded.append({"id": a["id"], "type": a["type"], "title": a["title"], "reason": quiz_skip_reason(content.get("quiz") or {}, a["role"])})
     return {"exams": exams, "included": included, "excluded": excluded, "lms": {"name": settings().LMS_NAME, "configured": lms_client.configured()}}
 
 
 @router.get("/{kit_id}/export/scorm")
-def scorm_download(kit_id: str, u: Editor) -> Response:
-    r = build_scorm(u.org_id, kit_id)
-    audit(u, "kit.export_scorm", kit_id, {"items": r.items, "size": len(r.zip)})
+def scorm_download(kit_id: str, u: Editor, sco: ScoMode = "single") -> Response:
+    """sco: single (một SCO, mặc định) hoặc lesson (mỗi bài một mục trong manifest)"""
+    r = build_scorm(u.org_id, kit_id, mode=sco)
+    audit(u, "kit.export_scorm", kit_id, {"items": r.items, "size": len(r.zip), "sco": sco})
     return _zip(r.name, r.zip)
 
 
 @router.get("/{kit_id}/releases/{version}/scorm")
-def release_scorm(kit_id: str, version: int, u: Editor) -> Response:
+def release_scorm(kit_id: str, version: int, u: Editor, sco: ScoMode = "single") -> Response:
     """Gói SCORM của một lần phát hành khóa: đúng cấu trúc và phiên bản nội dung lúc phát hành"""
     k = get_kit(u.org_id, kit_id)
-    r = build_scorm(u.org_id, k["id"], get_release(k["id"], version)["snapshot"])
+    r = build_scorm(u.org_id, k["id"], get_release(k["id"], version)["snapshot"], mode=sco)
     audit(u, "kit.export_scorm", kit_id, {"release": version, "items": r.items, "size": len(r.zip)})
     return _zip(r.name, r.zip)
 

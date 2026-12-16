@@ -341,6 +341,7 @@ Mỗi phase kết thúc khi qua đủ acceptance criteria và toàn bộ test (c
 - Bảng Question Bank, Lesson Quiz, Final Assessment; manifest và trình học theo cây bài; QTI rút từ bank.
 - **AC:** gói nhập được vào LMS demo, hiện mục lục theo bài, tiến độ resume đúng; lesson quiz chấm cục bộ; final assessment theo quy tắc Q3; câu dùng lại được giữa hai đề.
 - **Test:** cập nhật `test_export.py`, `test_bank.py`; kiểm schema manifest; E2E trên `apps/company-lms`.
+- **Tiến độ (16/12/2026):** xong bảng `questions` (Question Bank) đồng bộ khi lưu đề, dùng lại câu giữa các đề (tách câu khi sửa), Đánh giá cuối khóa rút câu đã duyệt từ ngân hàng (`fromBank`); SCORM theo Q2/Q3: Đánh giá cuối khóa không vào gói, Lesson Quiz chấm cục bộ (`mustPass`), không báo điểm, chọn một SCO hoặc mỗi bài một SCO, key ổn định và học tiếp qua `lesson_location`; LMS demo đọc gói nhiều SCO. Migration `0009`, test `test_assessment.py`. Chưa làm: gắn mục tiêu từng câu, màn quản lý ngân hàng, thử nhiều SCO trên LMS thật, Playwright. Chi tiết: [PHASE4-REPORT.md](PHASE4-REPORT.md).
 
 ### Phase 5: AI Slide Builder độc lập (3 tuần, chạy song song được từ sau phase 2)
 - `presentations`, `themes`, `brand_kits`; tạo từ prompt / tài liệu ra outline rồi slide; Slide Workspace chat + canvas dùng lại `SlideKit` / `SlideTools`; xuất PDF (từ renderer SVG sẵn có) và PPTX; Slide item trong khóa tham chiếu một presentation.

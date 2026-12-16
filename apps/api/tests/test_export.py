@@ -84,15 +84,15 @@ def _course(res) -> dict:  # noqa: ANN001
     return json.loads(unzip(res.body)["course.js"].decode().removeprefix("window.COURSE = ").rstrip().rstrip(";"))
 
 
-def test_scorm_groups_items_by_lesson_and_grades_lesson_quiz(ctx, player):
+def test_scorm_groups_items_by_lesson_and_lesson_quiz_must_pass(ctx, player):
     k = ctx.author("GET", f"/api/kits/{kit_by(ctx.author, 'Phản hồi')['id']}").body
     course = _course(ctx.author("GET", f"/api/kits/{k['id']}/export/scorm"))
     lesson_ids = [x["id"] for x in course["lessons"]]
     assert lesson_ids and all(x["lessonId"] in lesson_ids for x in course["items"])
     assert [x["id"] for x in course["lessons"]] == [x["id"] for x in k["lessons"] if x["id"] in {i["lessonId"] for i in course["items"]}]
-    # Lesson Quiz luyện tập vào gói như một item, tính điểm; Bài đọc chứa khối trực tiếp
+    # Lesson Quiz luyện tập vào gói như một item, chấm tại chỗ, cần đạt để xong bài (không tính điểm khóa); Bài đọc chứa khối trực tiếp
     quiz = next(x for x in course["items"] if x["type"] == "exam")
-    assert quiz["role"] == "lesson_quiz" and quiz["offlineQuiz"]["graded"] is True and quiz["offlineQuiz"]["questions"]
+    assert quiz["role"] == "lesson_quiz" and quiz["offlineQuiz"]["mustPass"] is True and quiz["offlineQuiz"]["questions"]
     text = next(x for x in course["items"] if x["type"] == "text")
     assert text["blocks"] and "lessons" not in text and text["required"] is True
 

@@ -231,6 +231,26 @@ plan_messages = Table(
     _ts("created_at", "createdAt"),
 )
 
+# Question Bank: mỗi câu hỏi một dòng, dùng lại được giữa các đề. Nội dung đề giữ bản chụp câu (mang bankId) để version cùng đề.
+questions = Table(
+    "questions", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("kit_id", "kitId", "kits.id", ondelete="SET NULL"),
+    _fk("lesson_id", "lessonId", "lessons.id", ondelete="SET NULL"),
+    _fk("origin_id", "originId", "artifacts.id", ondelete="SET NULL"),
+    Column("type", Text, nullable=False),
+    Column("level", Integer, nullable=False, server_default=text("1")),
+    Column("q", Text, nullable=False, server_default=text("''")),
+    Column("body", JSONB, nullable=False),
+    Column("objective_ids", JSONB, key="objectiveIds", nullable=False, server_default=text("'[]'::jsonb")),
+    Column("unit_ids", JSONB, key="unitIds", nullable=False, server_default=text("'[]'::jsonb")),
+    Column("src", Text),
+    Column("approved", Boolean, nullable=False, server_default=text("false")),
+    Column("status", Text, nullable=False, server_default=text("'active'")),
+    _ts("created_at", "createdAt"),
+    _ts("updated_at", "updatedAt"),
+)
+
 # Learning Item: một đơn vị nội dung / hoạt động học trong một bài. lessonId trống: đề trong Kho đề (khóa ẩn).
 # summary là mục đích (purpose) của item; role là mục đích sư phạm (items.ITEM_ROLES), khác với định dạng (type)
 artifacts = Table(
