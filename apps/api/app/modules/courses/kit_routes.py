@@ -1,4 +1,4 @@
-"""Khóa học: tạo từ mục tiêu, chi tiết, dàn ý, soạn nội dung, thêm định dạng."""
+"""Khóa học: tạo từ mục tiêu, chi tiết, dàn ý (các bài học), soạn Bài đọc của từng bài."""
 from typing import Annotated, Literal
 
 from fastapi import Depends
@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select, update
 
 from app.modules.courses.drafts import suggest_plan_item
-from app.modules.courses.master import MASTER_TITLE, master_from_qr, master_of, require_locked
+from app.modules.courses.lessons import create_lesson
 from app.modules.courses.schemas import GenType
 from app.modules.courses.service import brief_of, create_artifact, get_kit, kit_dto, list_kits, patch_kit
 from app.modules.courses.source_changes import source_changes
@@ -25,11 +25,17 @@ Line = Annotated[str, StringConstraints(max_length=500)]
 GOAL_PREVIEW = 60
 
 
-class PlanItem(BaseModel):
-    type: GenType
-    title: str = Field(max_length=200)
-    summary: str = Field(max_length=2000)
-    outline: dict | None = None
+MAX_LESSONS = 12
+
+
+class OutlineSection(BaseModel):
+    """Một bài trong dàn ý: tên bài và các ý chính"""
+    t: str = Field(max_length=200)
+    items: list[Line] = Field(default_factory=list, max_length=12)
+
+
+class Outline(BaseModel):
+    sections: list[OutlineSection] = Field(max_length=MAX_LESSONS)
 
 
 class Theme(BaseModel):
@@ -55,7 +61,7 @@ class PatchKit(BaseModel):
     practice: Literal["less", "balanced", "more"] | None = None
     skill: str | None = None
     level: int | None = Field(None, ge=1, le=3)
-    plan: list[PlanItem] | None = Field(None, max_length=8)
+    outline: Outline | None = None
     sourceIds: list[str] | None = Field(None, max_length=20)
     warnings: list[str] | None = None
     theme: Theme | None = None
@@ -94,7 +100,7 @@ def create(body: NewKit, u: Editor) -> dict:
     if body.skillId:
         _assert_skill(u.org_id, body.skillId)
     k = one(t.kits.insert().values(orgId=u.org_id, title=body.goal[:GOAL_PREVIEW], goal=body.goal, sourceIds=_own_sources(u.org_id, body.sourceIds), createdBy=u.id,
-                                   skillId=body.skillId, level=body.level, details={"goalText": body.goal, "plan": []}).returning(t.kits))
+                                   skillId=body.skillId, level=body.level, details={"goalText": body.goal}).returning(t.kits))
     job = enqueue(u.org_id, "kit.draft", {"kitId": k["id"]}, u.id)
     patch_kit(k["id"], details={"job": job["id"]})
     audit(u, "kit.create", k["id"])
@@ -113,7 +119,7 @@ def patch(kit_id: str, body: PatchKit, u: Editor) -> dict:
     for key, col in (("title", "title"), ("desc", "goal"), ("skill", "skillId"), ("img", "img"), ("level", "level")):
         if key in b and (b[key] is not None or key == "skill"):
             values[col] = b[key]
-    details = {key: b[key] for key in ("theme", "audience", "goals", "takeaways", "metrics", "practice", "plan", "warnings") if b.get(key) is not None}
+    details = {key: b[key] for key in ("theme", "audience", "goals", "takeaways", "metrics", "practice", "outline", "warnings") if b.get(key) is not None}
     patch_kit(k["id"], values, details)
     return kit_dto(get_kit(u.org_id, k["id"]))
 
@@ -134,8 +140,6 @@ def remove(kit_id: str, u: Editor) -> dict:
 @router.post("/{kit_id}/outline")
 def outline(kit_id: str, u: Editor) -> dict:
     k = get_kit(u.org_id, kit_id)
-    if not (k["details"] or {}).get("plan"):
-        raise bad_request("Kế hoạch chưa có tài liệu nào")
     job = enqueue(u.org_id, "kit.outline", {"kitId": k["id"]}, u.id)
     patch_kit(k["id"], details={"job": job["id"]})
     return {"jobId": job["id"]}
@@ -148,44 +152,25 @@ def plan_item(kit_id: str, body: PlanItemRequest, u: Editor) -> dict:
     return {"type": body.type, **suggest_plan_item(u.org_id, brief_of(k), body.type, body.instruction)}
 
 
-@router.post("/{kit_id}/master")
-def create_master(kit_id: str, u: Editor) -> dict:
-    """Khóa tạo trước khi có bước nội dung: tạo nội dung (bản nháp) từ Tài liệu nhanh đang có, không có thì tạo bản trống"""
-    k = get_kit(u.org_id, kit_id)
-    if master_of(k["id"]):
-        raise conflict("Khóa đã có nội dung")
-    qr = one(select(t.artifacts).where(t.artifacts.c.kitId == k["id"], t.artifacts.c.type == "qr").limit(1))
-    a = create_artifact(k, {"type": "master", "title": MASTER_TITLE, "summary": k["goal"]}, "draft", master_from_qr(qr["content"]) if qr else {"lessons": []})
-    audit(u, "master.create", a["id"], {"from": qr["id"] if qr else None})
-    return {"id": a["id"]}
-
-
 @router.post("/{kit_id}/generate")
 def generate(kit_id: str, u: Editor) -> dict:
-    """Soạn nội dung theo dàn ý (mỗi tài liệu một job)"""
+    """Mỗi mục dàn ý thành một bài học; AI viết Bài đọc của từng bài (mỗi bài một job)"""
     k = get_kit(u.org_id, kit_id)
+    sections = ((k["details"] or {}).get("outline") or {}).get("sections") or []
+    if not sections:
+        raise bad_request("Dàn ý chưa có bài nào")
     # khóa nguyên tử: hai lần bấm cùng lúc chỉ một lần được tạo
     locked = one(update(t.kits).where(_k.id == k["id"], _k.stage.in_(["details", "outline"])).values(stage="generating", updatedAt=t.func_now()).returning(_k.id))
     if not locked:
         raise conflict("Khóa này đã được tạo nội dung")
-    plan = (k["details"] or {}).get("plan") or []
-    if not plan:
-        raise bad_request("Kế hoạch chưa có tài liệu nào")
     ids = []
-    for p in plan:
-        a = create_artifact(k, p)
+    for sec in sections:
+        title = sec["t"].strip() or "Bài học"
+        lesson = create_lesson(k, title, "; ".join(x for x in sec.get("items") or [] if x))
+        plan = {"type": "qr", "title": title, "summary": lesson["summary"], "outline": {"sections": [sec]}}
+        a = create_artifact(k, plan, lesson_id=lesson["id"])
         enqueue(u.org_id, "artifact.generate", {"artifactId": a["id"]}, u.id)
         ids.append(a["id"])
     patch_kit(k["id"], {"stage": "ready"})
-    audit(u, "kit.generate", k["id"], {"artifacts": len(ids)})
+    audit(u, "kit.generate", k["id"], {"lessons": len(ids)})
     return {"artifactIds": ids}
-
-
-@router.post("/{kit_id}/artifacts")
-def add_format(kit_id: str, body: PlanItem, u: Editor) -> dict:
-    """Thêm định dạng cho người học: AI soạn ngay từ nội dung đã chốt"""
-    k = get_kit(u.org_id, kit_id)
-    require_locked(k["id"])
-    a = create_artifact(k, body.model_dump(exclude_none=True))
-    job = enqueue(u.org_id, "artifact.generate", {"artifactId": a["id"]}, u.id)
-    return {"id": a["id"], "jobId": job["id"]}

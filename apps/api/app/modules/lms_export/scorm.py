@@ -6,22 +6,17 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
-
 from app.adapters.preset_images import PRESET_IMAGES, preset_jpeg
 from app.config import settings
-from app.modules.courses.service import get_kit, theme_of
+from app.modules.courses.service import get_kit, kit_artifacts, theme_of
 from app.modules.courses.view import learner_view, published_content
 from app.modules.media.images import EXT, load_image
-from app.shared import tables as t
-from app.shared.db import many
 from app.shared.errors import AppError, bad_request
 from app.shared.http import js_time
 from app.shared.storage import get_file
 from app.shared.text import slugify
 from app.shared.zipfiles import zip_files
 
-ORDER = ["qr", "deck", "scenario", "video", "guide"]
 AUTO = {"mc", "mr", "tf", "fill", "match", "order", "cat"}
 EXAM_REASON = "Đề kiểm tra chính thức chỉ làm trên LMS này để giữ bảo mật đề và giám sát"
 IMG_REF = re.compile(r"^/api/images/([\w-]+)$")
@@ -89,8 +84,7 @@ class ScormPackage:
 
 
 def _published(kit_id: str, org_id: str, versions: dict[str, int] | None) -> list[dict]:
-    # Nội dung (master) chỉ dùng nội bộ, không bao giờ vào gói cho người học
-    arts = many(select(t.artifacts).where(t.artifacts.c.kitId == kit_id, t.artifacts.c.orgId == org_id, t.artifacts.c.type != "master"))
+    arts = [a for a in kit_artifacts(kit_id) if a["orgId"] == org_id and a["lessonId"]]
     if versions is not None:
         return [a for a in arts if a["id"] in versions]
     return [a for a in arts if a["publishedVersion"]]
@@ -125,7 +119,8 @@ def build_scorm(org_id: str, kit_id: str, versions: dict[str, int] | None = None
     player = _player()
     arts = _published(k["id"], org_id, versions)
     skipped = [{"title": a["title"], "reason": EXAM_REASON} for a in arts if a["type"] == "exam"]
-    learn = sorted((a for a in arts if a["type"] != "exam"), key=lambda a: (ORDER.index(a["type"]) if a["type"] in ORDER else -1, a["createdAt"]))
+    # theo thứ tự học của khóa: bài, rồi item trong bài (kit_artifacts đã sắp)
+    learn = [a for a in arts if a["type"] != "exam"]
     if not learn:
         raise bad_request("Khóa chưa có tài liệu học nào được xuất bản")
     media: dict[str, bytes] = {}

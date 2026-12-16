@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, ArrowRight, Info, Trash2, FileText, Plus, Sparkles, Pencil, Link2, Check, AlertTriangle, RotateCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, ArrowRight, Info, Trash2, FileText, Plus, Sparkles, Link2, Check, AlertTriangle, RotateCw } from 'lucide-react'
 import { useStore } from '../store'
 import { FORMATS, LEVELS } from '../data'
-import { Logo, FormatIcon, Modal, Segmented, Spinner, Avatar } from '../ui'
+import { Logo, FormatIcon, Modal, Segmented, Spinner } from '../ui'
 import { Editable, EditableList } from '../edit'
 import { useDoc, useJob, saveLabel } from '../hooks'
 import { get, post } from '../api'
@@ -12,7 +12,7 @@ import { get, post } from '../api'
 export const GEN_FORMATS = ['qr', 'deck', 'scenario', 'video']
 export const useSkills = () => useQuery({ queryKey: ['skills'], queryFn: () => get('/skills'), staleTime: 300_000 }).data ?? []
 
-const KIT_FIELDS = ['title', 'desc', 'audience', 'goals', 'takeaways', 'metrics', 'practice', 'skill', 'level', 'plan', 'sourceIds', 'theme', 'img']
+const KIT_FIELDS = ['title', 'desc', 'audience', 'goals', 'takeaways', 'metrics', 'practice', 'skill', 'level', 'outline', 'sourceIds', 'theme', 'img']
 export const kitBody = (k) => Object.fromEntries(KIT_FIELDS.map((f) => [f, f === 'desc' ? k.desc : k[f]]).filter(([, v]) => v !== undefined && v !== null))
 export const useKit = (id) => useDoc(['kit', id], `/kits/${id}`, kitBody)
 
@@ -27,7 +27,7 @@ export function KitHeader({ kit, step, saveText }) {
       </div>
       {step && (
         <div className="flex h-12 items-center justify-center gap-4 border-b border-line text-[15px]">
-          {['Chi tiết', 'Dàn ý', 'Nội dung'].map((s, i) => (
+          {['Chi tiết', 'Dàn ý bài học', 'Soạn khóa'].map((s, i) => (
             <span key={s} className="flex items-center gap-4">
               <span className={i === step - 1 ? 'font-medium text-ink' : 'text-neutral-500'}>{s}</span>
               {i < 2 && <ChevronRight size={16} className="text-neutral-400" />}
@@ -45,7 +45,7 @@ export function BottomBar({ children }) {
 
 const STEPS = {
   details: ['Đọc tài liệu nguồn', 'Viết mục tiêu và đối tượng', 'Hoàn tất'],
-  outline: ['Tìm đoạn nguồn liên quan', 'Lập dàn ý nội dung', 'Hoàn tất'],
+  outline: ['Tìm đoạn nguồn liên quan', 'Lập dàn ý các bài học', 'Hoàn tất'],
 }
 
 /** Màn chờ AI: theo dõi job thật, xong thì sang bước tiếp */
@@ -87,7 +87,7 @@ export function KitLoading() {
           </div>
         ) : <>
           <div className="text-center"><Spinner size={56} w={3} /></div>
-          <h2 className="mt-6 text-center text-[22px] font-semibold">{next === 'outline' ? 'Đang lập dàn ý nội dung…' : 'Đang soạn chi tiết khóa học…'}</h2>
+          <h2 className="mt-6 text-center text-[22px] font-semibold">{next === 'outline' ? 'Đang lập dàn ý các bài học…' : 'Đang soạn chi tiết khóa học…'}</h2>
           <p className="mt-2 text-center text-[15px] text-neutral-600">{job?.message || kit.data?.title}</p>
           <div className="mt-6 h-1.5 rounded-full bg-neutral-100"><div className="h-1.5 rounded-full bg-ink transition-all duration-500" style={{ width: `${Math.max(p, 6)}%` }} /></div>
           <div className="mt-6 space-y-2.5">
@@ -104,7 +104,7 @@ export function KitLoading() {
   )
 }
 
-/** Thêm tài liệu vào kế hoạch: AI đặt tên và mục đích theo hướng dẫn */
+/** Thêm Learning Item vào một bài: AI đặt tên và mục đích theo hướng dẫn, rồi soạn từ Bài đọc của bài */
 export function AddArtifact({ open, onClose, onAdd, initial = 'deck', kitId }) {
   const [type, setType] = useState(initial)
   const [picking, setPicking] = useState(false)
@@ -118,7 +118,7 @@ export function AddArtifact({ open, onClose, onAdd, initial = 'deck', kitId }) {
     try { onAdd(await post(`/kits/${kitId}/plan-item`, { type, instruction: txt })) } catch (e) { say(e.message); setBusy(false) }
   }
   return (
-    <Modal open={open} onClose={onClose} title="Thêm tài liệu" sub="Chọn dạng và mô tả nội dung cần tạo." w={480}
+    <Modal open={open} onClose={onClose} title="Thêm Learning Item" sub="Chọn dạng và mô tả nội dung cần tạo. AI soạn từ Bài đọc của bài này." w={480}
       footer={<button className="btn-dark h-10" disabled={txt.trim().length < 3 || busy} onClick={add}>{busy ? <Spinner size={18} w={2} /> : 'Thêm'}</button>}>
       {picking ? (
         <div className="space-y-1.5">
@@ -198,73 +198,52 @@ export function KitDetails() {
         <section className="px-12 py-6">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-sky-600 text-[15px] font-semibold text-white">2</span>
           <h2 className="mt-4 text-[28px] font-semibold">Khóa sẽ được soạn thế nào</h2>
-          <p className="mt-2 max-w-[640px] text-[15px]">Soạn và duyệt nội dung một lần, rồi mới làm các định dạng cho người học. Mọi định dạng đều lấy từ cùng một bản nội dung đã chốt nên luôn khớp nhau.</p>
+          <p className="mt-2 max-w-[640px] text-[15px]">Khóa gồm các bài học; mỗi bài có các hoạt động học (Learning Item). Bài đọc của mỗi bài là căn cứ để AI soạn slide, video, tình huống trong bài, nên các hoạt động luôn khớp nhau.</p>
           <ol className="mt-8 max-w-[680px] space-y-4">
             {[
-              ['Dàn ý nội dung', 'AI đề xuất các bài và ý chính từ tài liệu nguồn. Bạn thêm, bớt, sắp lại.'],
-              ['Soạn và duyệt nội dung', 'AI viết đầy đủ từng bài, mỗi đoạn ghi nguồn. Bạn sửa, mời chuyên gia review, rồi bấm Chốt nội dung.'],
-              ['Tạo định dạng từ bản đã chốt', 'Chọn Tài liệu nhanh, Bộ slide, Video, Tình huống, Đề kiểm tra. AI soạn từ nội dung, không đọc lại tài liệu nguồn nên không lệch nhau.'],
+              ['Dàn ý bài học', 'AI đề xuất các bài và ý chính từ tài liệu nguồn. Bạn thêm, bớt, sắp lại.'],
+              ['Bài đọc của từng bài', 'AI viết bài đọc đầy đủ cho mỗi bài, mỗi đoạn ghi nguồn. Bạn sửa và mời chuyên gia review.'],
+              ['Thêm hoạt động vào bài', 'Slide, video, tình huống soạn từ bài đọc của bài; đề kiểm tra nằm ở bài đánh giá cuối khóa.'],
             ].map(([t, d], i) => (
-              <li key={t} className="card flex gap-4 p-5"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-100 text-[14px] font-semibold">{i + 1}</span><div><div className="text-[16px] font-semibold">{t}</div><p className="mt-1 text-[14px] leading-relaxed text-neutral-600">{d}</p></div></li>
+              <li key={t} className="card flex gap-4 p-5"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-100 text-[14px] font-semibold">{i + 1}</span><div><div className="text-[16px] font-semibold">{t}</div><p className="mt-1 text-[14px] text-neutral-600">{d}</p></div></li>
             ))}
           </ol>
           <div className="mt-6 flex max-w-[680px] flex-wrap gap-2">{['qr', 'deck', 'video', 'scenario', 'exam'].map((k) => <span key={k} className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px]"><FormatIcon type={k} size={22} r={6} />{FORMATS[k].name}</span>)}</div>
         </section>
       </div>
       <BottomBar>
-        <button className="btn-dark h-12 px-6 text-[16px]" disabled={!kit.plan.length || busy} onClick={toOutline}>{busy ? <Spinner size={18} w={2} /> : <>Lập dàn ý nội dung<ArrowRight size={18} /></>}</button>
+        <button className="btn-dark h-12 px-6 text-[16px]" disabled={busy} onClick={toOutline}>{busy ? <Spinner size={18} w={2} /> : <>Lập dàn ý bài học<ArrowRight size={18} /></>}</button>
       </BottomBar>
     </div>
   )
 }
 
-// Dàn ý sửa tại chỗ: bấm vào dòng nào sửa dòng đó, Enter thêm ý, lưu ngay vào kế hoạch
-function OutlineCard({ idx, type, title, summary, o, onDel, onPatch }) {
-  const f = FORMATS[type]
-  const put = (outline) => onPatch({ outline })
-  const secs = o.sections ?? []
-  const setSecs = (fn) => put({ ...o, sections: fn(secs.map((x) => ({ ...x, items: [...x.items] }))) })
-  const key = type === 'deck' ? 'slides' : 'chapters'
-  const list = o[key] ?? []
+const MAX_LESSONS = 12
+const copy = (secs) => secs.map((x) => ({ ...x, items: [...x.items] }))
+
+/** Dàn ý các bài học sửa tại chỗ: bấm vào dòng nào sửa dòng đó, Enter thêm ý, lưu ngay */
+function OutlineLessons({ sections, onChange }) {
+  const set = (fn) => onChange(fn(copy(sections)))
+  const move = (i, d) => set((x) => { const [y] = x.splice(i, 1); x.splice(i + d, 0, y); return x })
   return (
-    <div id={`o-${idx}`} className="group/card relative">
-      <div className="card">
-        <div className="flex gap-4 p-5">
-          <FormatIcon type={type} size={40} />
+    <div className="card divide-y divide-line">
+      {sections.map((s, i) => (
+        <div key={i} className="group/l flex gap-4 px-5 py-4">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink text-[15px] font-semibold text-white">{String(i + 1).padStart(2, '0')}</span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-[15px] text-neutral-600">{f.name}<div className="flex-1" />{onDel && <button onClick={onDel} title="Bỏ tài liệu này khỏi kế hoạch" className="icon-btn h-8 w-8 opacity-0 group-hover/card:opacity-100"><Trash2 size={16} /></button>}</div>
-            <div className="mt-1 text-[19px] font-semibold"><Editable value={title} className="block" placeholder="Tên tài liệu" onChange={(v) => onPatch({ title: v })} /></div>
-            <div className="mt-1 text-[15px] leading-relaxed"><Editable value={summary} multiline className="block" placeholder="Mục đích, trọng tâm của tài liệu" onChange={(v) => onPatch({ summary: v })} /></div>
-            {(type === 'qr' || type === 'master') && <>
-              {secs.map((s, i) => (
-                <div key={i} className="group/l mt-4">
-                  <div className="flex items-center gap-2 font-semibold"><span className="h-1 w-1 shrink-0 rounded-full bg-ink" /><Editable value={s.t} className="block flex-1" placeholder={`Tên bài ${i + 1}`} onChange={(v) => setSecs((x) => { x[i].t = v; return x })} />
-                    <span className="flex opacity-0 transition group-hover/l:opacity-100">
-                      <button disabled={i === 0} onClick={() => setSecs((x) => { const [y] = x.splice(i, 1); x.splice(i - 1, 0, y); return x })} className="icon-btn h-7 w-7 disabled:opacity-30" title="Lên"><ChevronDown size={15} className="rotate-180" /></button>
-                      <button disabled={i === secs.length - 1} onClick={() => setSecs((x) => { const [y] = x.splice(i, 1); x.splice(i + 1, 0, y); return x })} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xuống"><ChevronDown size={15} /></button>
-                      <button disabled={secs.length === 1} onClick={() => setSecs((x) => x.filter((_, j) => j !== i))} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xóa bài"><Trash2 size={15} /></button>
-                    </span>
-                  </div>
-                  <div className="ml-2 mt-1.5 border-l-2 border-line pl-3"><EditableList items={s.items.length ? s.items : ['']} placeholder="Ý chính" itemClass="block py-1 text-[15px]" onChange={(v) => setSecs((x) => { x[i].items = v; return x })} render={(el) => el} /></div>
-                </div>
-              ))}
-              {secs.length < (type === 'master' ? 8 : 3) && <button onClick={() => setSecs((x) => [...x, { t: '', items: [''] }])} className="mt-4 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[14px] font-medium text-neutral-600 hover:bg-neutral-100 hover:text-ink"><Plus size={15} />Thêm bài</button>}
-              <p className="mt-3 text-[14px] italic text-neutral-500">{type === 'master' ? 'Nội dung tối đa 8 bài, viết đầy đủ để duyệt; các định dạng cho người học được soạn từ bản này sau khi chốt.' : 'Tài liệu nhanh tối đa 3 bài. Bài kiểm tra được tạo từ nội dung, theo mức kỹ năng đã chọn.'} Ý nào không có trong tài liệu nguồn sẽ được đánh dấu thiếu căn cứ.</p>
-            </>}
-            {type === 'scenario' && <>
-              <div className="mt-4 font-semibold">· Nhân vật</div><div className="ml-3 mt-1 flex items-center gap-2"><Avatar text={(o.character || '?')[0]} size={26} color="#475569" /><Editable value={o.character} className="font-semibold" placeholder="Tên · vai trò" onChange={(v) => put({ ...o, character: v })} /></div>
-              <div className="mt-3 font-semibold">· Vai người học</div><div className="ml-2 mt-1 border-l-2 border-line pl-3 text-[15px]"><Editable value={o.learner} className="block" placeholder="Người học đóng vai ai" onChange={(v) => put({ ...o, learner: v })} /></div>
-              <div className="mt-3 font-semibold">· Tình huống</div><div className="ml-2 mt-1 border-l-2 border-line pl-3 text-[15px]"><Editable value={o.situation} multiline className="block" placeholder="Bối cảnh tình huống" onChange={(v) => put({ ...o, situation: v })} /></div>
-              <div className="mt-3 font-semibold">· Mục tiêu từng cảnh</div><div className="ml-2 mt-1 border-l-2 border-line pl-3"><EditableList items={o.goals?.length ? o.goals : ['']} placeholder="Mục tiêu của cảnh" itemClass="block py-0.5 text-[15px]" onChange={(v) => put({ ...o, goals: v })} render={(el) => el} /></div>
-            </>}
-            {(type === 'deck' || type === 'video') && (
-              <div className="mt-3 grid grid-cols-2 gap-x-6"><EditableList items={list.length ? list : ['']} placeholder={key === 'slides' ? 'Tiêu đề slide' : 'Tên chương'} itemClass="block flex-1" onChange={(v) => put({ ...o, [key]: v })} render={(el, i) => <div className="flex gap-2 border-b border-line py-2 text-[15px]"><span className="w-5 shrink-0 text-neutral-400">{i + 1}</span>{el}</div>} /></div>
-            )}
-            {type === 'video' && <p className="mt-3 text-[14px] italic text-neutral-500">AI viết kịch bản dạng slide kèm lời đọc, rồi tạo video bằng giọng đọc AI có sẵn. Video ghi rõ "Nội dung do AI tạo, đã được chuyên gia duyệt".</p>}
-            <div className="mt-4 flex items-center gap-1.5 text-[13px] text-neutral-500"><Pencil size={13} />Bấm vào chữ để sửa · Enter thêm dòng · Backspace ở dòng trống để xóa</div>
+            <div className="flex items-center gap-2 text-[17px] font-semibold">
+              <Editable value={s.t} className="block flex-1" placeholder={`Tên bài ${i + 1}`} onChange={(v) => set((x) => { x[i].t = v; return x })} />
+              <span className="flex opacity-0 transition group-hover/l:opacity-100">
+                <button disabled={i === 0} onClick={() => move(i, -1)} className="icon-btn h-7 w-7 disabled:opacity-30" title="Lên"><ChevronDown size={15} className="rotate-180" /></button>
+                <button disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xuống"><ChevronDown size={15} /></button>
+                <button disabled={sections.length === 1} onClick={() => set((x) => x.filter((_, j) => j !== i))} className="icon-btn h-7 w-7 disabled:opacity-30" title="Xóa bài"><Trash2 size={15} /></button>
+              </span>
+            </div>
+            <div className="mt-1.5 border-l-2 border-line pl-3"><EditableList items={s.items.length ? s.items : ['']} placeholder="Ý chính" itemClass="block py-0.5 text-[15px]" onChange={(v) => set((x) => { x[i].items = v; return x })} render={(el) => <div className="flex gap-2 text-neutral-700"><span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-neutral-400" />{el}</div>} /></div>
           </div>
         </div>
-      </div>
+      ))}
+      {sections.length < MAX_LESSONS && <button onClick={() => set((x) => [...x, { t: '', items: [''] }])} className="flex w-full items-center gap-2 px-5 py-3.5 text-[15px] font-medium text-neutral-600 hover:bg-neutral-50"><Plus size={16} />Thêm bài học</button>}
     </div>
   )
 }
@@ -278,12 +257,13 @@ export function KitOutline() {
   const [det, setDet] = useState(false)
   const [busy, setBusy] = useState(false)
   if (!kit) return <Loading />
-  const missing = kit.plan.filter((p) => !p.outline).length
+  const sections = kit.outline?.sections ?? []
+  const named = sections.filter((x) => x.t.trim())
   const gen = async () => {
     setBusy(true)
     try {
       await flush()
-      if (missing) { const r = await post(`/kits/${id}/outline`); nav(`/kit/${id}/loading?next=outline`, { state: { jobId: r.jobId } }); return }
+      if (!sections.length) { const r = await post(`/kits/${id}/outline`); nav(`/kit/${id}/loading?next=outline`, { state: { jobId: r.jobId } }); return }
       await post(`/kits/${id}/generate`)
       qc.invalidateQueries({ queryKey: ['kits'] }); qc.invalidateQueries({ queryKey: ['kit', id] })
       nav(`/kit/${id}`)
@@ -293,8 +273,8 @@ export function KitOutline() {
     <div className="min-h-full pb-28">
       <KitHeader kit={kit} step={2} saveText={saveLabel(saveState)} />
       <section className="mx-auto max-w-[820px] px-8 py-7">
-        <h2 className="text-[28px] font-semibold">Rà dàn ý nội dung</h2>
-        <p className="mt-1 text-[15px]">Các bài và ý chính AI đề xuất từ tài liệu nguồn. Sửa cho khớp mục tiêu, rồi để AI viết nội dung đầy đủ.</p>
+        <h2 className="text-[28px] font-semibold">Rà dàn ý bài học</h2>
+        <p className="mt-1 text-[15px]">Các bài và ý chính AI đề xuất từ tài liệu nguồn. Sửa cho khớp mục tiêu; AI sẽ viết Bài đọc cho từng bài.</p>
         <div className="card mt-6">
           <button onClick={() => setDet(!det)} className="flex w-full items-center gap-3 px-5 py-3.5 text-[16px]">{det ? <ChevronDown size={18} /> : <ChevronRight size={18} />}Chi tiết đào tạo</button>
           {det && <div className="grid grid-cols-2 gap-4 border-t border-line px-5 py-4 text-[14px]">
@@ -304,14 +284,15 @@ export function KitOutline() {
             <div><b>Chỉ số thành công</b>{kit.metrics.map((g) => <p key={g}>· {g}</p>)}</div>
           </div>}
         </div>
-        <div className="mt-8 space-y-8">
-          {kit.plan.map((p, i) => p.outline
-            ? <OutlineCard key={i} idx={i} {...p} o={p.outline} onDel={kit.plan.length > 1 ? () => up((x) => { x.plan.splice(i, 1) }) : undefined} onPatch={(ch) => up((x) => { Object.assign(x.plan[i], ch) })} />
-            : <div key={i} id={`o-${i}`} className="card flex items-center gap-4 p-5"><FormatIcon type={p.type} size={40} /><div className="flex-1"><div className="text-[17px] font-semibold">{p.title}</div><div className="text-[14px] text-neutral-500">Chưa có dàn ý. Bấm nút dưới để AI lập dàn ý.</div></div></div>)}
+        <div className="mt-8">
+          {sections.length
+            ? <OutlineLessons sections={sections} onChange={(v) => up((x) => { x.outline = { sections: v } })} />
+            : <div className="card p-6 text-[15px] text-neutral-600">Chưa có dàn ý. Bấm <b>Lập dàn ý</b> để AI đề xuất các bài học.</div>}
         </div>
       </section>
       <BottomBar>
-        <button className="btn-dark h-12 px-6 text-[16px]" disabled={!kit.plan.length || busy} onClick={gen}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={18} className="text-violet-300" />{missing ? 'Lập dàn ý' : 'Soạn nội dung'}</>}</button>
+        {sections.length > 0 && <span className="mr-auto text-[14px] text-neutral-600">{named.length} bài học</span>}
+        <button className="btn-dark h-12 px-6 text-[16px]" disabled={busy || (sections.length > 0 && !named.length)} onClick={gen}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={18} className="text-violet-300" />{sections.length ? 'Tạo khóa học' : 'Lập dàn ý'}</>}</button>
       </BottomBar>
     </div>
   )

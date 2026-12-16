@@ -321,6 +321,7 @@ Mỗi phase kết thúc khi qua đủ acceptance criteria và toàn bộ test (c
 - Nền tảng: `request_id`, khóa tệp theo org.
 - **AC:** tạo, sắp xếp, xóa lesson và item qua API và UI; item dùng lại được mọi editor cũ; publish item và tạo course release; review góp ý theo item; seed mới theo cấu trúc Lesson → Item.
 - **Test:** unit cho service lesson / item; integration cho route mới; migration test (upgrade trên DB có dữ liệu mẫu cũ); E2E: tạo khóa thủ công 2 bài × 3 item.
+- **Tiến độ (16/12/2026):** xong bảng `lessons`, `course_releases`, cột `artifacts.lesson_id/ord`; API lessons / items / releases; bỏ Master Content; Course Workspace (cây bài, thêm/sắp xếp/xóa, phát hành); seed mới; thời lượng ước tính; test `test_lessons.py`. Chưa làm: bảng `objectives` riêng (đang để `lessons.objectives` jsonb), `request_id`, khóa tệp theo org, E2E Playwright.
 
 ### Phase 2: Document Understanding (3–4 tuần)
 - Pipeline 8 bước (mục 5), `doc_nodes`, chunk mang số trang, hybrid search, knowledge units + kiểm trích dẫn. Che PII để phase 6.

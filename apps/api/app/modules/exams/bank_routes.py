@@ -6,7 +6,7 @@ from fastapi import Body, Depends
 from pydantic import Field, StringConstraints
 from sqlalchemy import select
 
-from app.modules.courses.master import require_locked
+from app.modules.courses.lessons import assessment_lesson
 from app.modules.courses.service import artifact_meta, create_artifact, get_kit, is_bank
 from app.modules.exams.spec import ExamSpec, check_matrix, exam_plan
 from app.shared import tables as t
@@ -59,7 +59,6 @@ def create(u: Editor, body: NewExam = Body(...)) -> dict:
         kit = get_kit(u.org_id, body.kitId)
         if is_bank(kit):
             raise bad_request("Chọn một khóa học")
-        require_locked(kit["id"])
     else:
         ids = [r["id"] for r in many(select(_s.id).where(_s.orgId == u.org_id, _s.status == "ready", _s.id.in_(body.sourceIds)))]
         if not ids:
@@ -67,7 +66,8 @@ def create(u: Editor, body: NewExam = Body(...)) -> dict:
         kit = one(t.kits.insert().values(orgId=u.org_id, title=body.title, goal=body.focus or body.title, sourceIds=ids, createdBy=u.id, stage="ready", img="desk",
                                          details={"bank": True}).returning(t.kits))
     spec = ExamSpec.model_validate(body.model_dump(include=set(ExamSpec.model_fields)))
-    a = create_artifact(kit, exam_plan(kit, spec))
+    lesson = None if is_bank(kit) else assessment_lesson(kit)
+    a = create_artifact(kit, exam_plan(kit, spec), lesson_id=lesson["id"] if lesson else None)
     job = enqueue(u.org_id, "exam.generate", {"artifactId": a["id"]}, u.id)
     audit(u, "exam.create", a["id"], {"from": body.from_, "matrix": [c.model_dump() for c in body.matrix] if body.matrix else None, "levels": body.levels})
     return {"id": a["id"], "kitId": kit["id"], "jobId": job["id"]}

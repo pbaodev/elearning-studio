@@ -72,13 +72,12 @@ Người soạn                              Reviewer                      LMS c
 ──────────                              ────────                      ───────────
 Tải tài liệu nguồn
 Nhập mục tiêu → AI soạn chi tiết
-→ dàn ý nội dung → AI viết NỘI DUNG (có trích nguồn, chỉ dùng nội bộ)
-Mời review ──────────────────────────► Góp ý theo bài, kết luận
+→ dàn ý bài học → AI tạo từng BÀI HỌC kèm Bài đọc (có trích nguồn)
+Course Workspace: thêm Slide, Video, Tình huống vào từng bài (soạn từ Bài đọc của bài),
+  Đề kiểm tra vào bài "Đánh giá cuối khóa"
+Mời review ──────────────────────────► Góp ý theo item và vị trí, kết luận
 Sửa theo góp ý ◄──────────────────────
-"Chốt nội dung" (phiên bản 1)
-Tạo định dạng TỪ bản đã chốt:
-  Tài liệu nhanh, Bộ slide, Video, Tình huống, Đề kiểm tra
-Sửa nội dung → "Chốt lại" (v2) → định dạng soạn từ v1 báo "Soạn lại"
+"Phát hành khóa" (ghim phiên bản v1, v2… của cả khóa)
 Xuất bản → Xuất khóa học ─────────────────────────────────────────► Nhập gói SCORM / đề QTI
 ```
 
@@ -87,12 +86,12 @@ Xuất bản → Xuất khóa học ──────────────�
 | Phần | Làm được |
 |---|---|
 | Tài liệu nguồn | Tải PDF, DOCX, TXT, MD rồi tìm theo nghĩa. Tải bản mới thì chỉ ra bài, slide, câu hỏi nào đang trích phần bị đổi |
-| Soạn khóa học | Nhập mục tiêu → AI soạn chi tiết → dàn ý nội dung → AI viết Nội dung (tối đa 8 bài). Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
-| Nội dung | Bản nội dung đầy đủ để duyệt, không xuất cho người học. "Chốt nội dung" lưu thành phiên bản; Tài liệu nhanh, Slide, Video, Tình huống, Đề kiểm tra chỉ soạn từ bản đã chốt (AI không đọc lại tài liệu nguồn nên các định dạng không lệch nhau, trích nguồn vẫn giữ đúng tài liệu gốc). Sửa rồi chốt lại thì định dạng soạn từ bản cũ được đánh dấu và soạn lại một cú bấm. Khóa tạo trước khi có bước này: tạo nội dung từ Tài liệu nhanh đang có |
+| Soạn khóa học | Nhập mục tiêu → AI soạn chi tiết → dàn ý bài học (tối đa 12 bài) → AI tạo từng bài kèm Bài đọc. Mọi khối ghi nguồn; chỗ nguồn không đủ được đánh dấu; AI cảnh báo nguồn mâu thuẫn hoặc nhạy cảm |
+| Course Workspace | Cây Khóa → Bài học → Learning Item, kèm số hoạt động và thời lượng ước tính. Thêm, đổi tên, đổi thứ tự, xóa bài và item; thêm Slide, Video, Tình huống (AI soạn từ Bài đọc của bài); Đề kiểm tra nằm ở bài Đánh giá cuối khóa. **Phát hành khóa** xuất bản item sẵn sàng và ghim phiên bản cả khóa |
 | Soạn tại chỗ | Bấm vào chữ là sửa, tự lưu, định dạng chữ, sửa từng khối bằng AI, khôi phục phiên bản cũ. Thêm bài học (bài trống hoặc AI soạn theo tên bài và yêu cầu), đổi thứ tự bài |
 | Slide, video AI | Trình soạn slide (hộp chữ, ảnh, hình khối, xoay, sắp lớp, hoàn tác); slide + lời đọc → giọng AI → MP4 có phụ đề |
 | Câu hỏi | 9 dạng: một đáp án, nhiều đáp án, đúng/sai, điền chỗ trống, sắp thứ tự, ghép cặp, phân loại kéo thả, tự luận có tiêu chí chấm, bài code có test case. Mỗi câu có độ khó Dễ / Trung bình / Khó. Thêm câu theo dạng, hoặc chọn dạng và độ khó muốn AI soạn. Người soạn duyệt từng câu |
-| Kho đề | Thư viện → Kho đề: mọi đề của công ty, ghi rõ ra đề từ khóa nào hay từ tài liệu nào, số câu đã duyệt. Tạo đề theo **ma trận đề** (mỗi dòng: dạng câu, độ khó, số câu trong mỗi lượt thi) và số câu dự phòng; mỗi lượt thi rút ngẫu nhiên đúng số câu của từng ô. Tạo từ khóa học đã chốt nội dung, hoặc thẳng từ tài liệu nguồn (đề đứng riêng, không thành khóa học) |
+| Kho đề | Thư viện → Kho đề: mọi đề của công ty, ghi rõ ra đề từ khóa nào hay từ tài liệu nào, số câu đã duyệt. Tạo đề theo **ma trận đề** (mỗi dòng: dạng câu, độ khó, số câu trong mỗi lượt thi) và số câu dự phòng; mỗi lượt thi rút ngẫu nhiên đúng số câu của từng ô. Tạo từ khóa học, hoặc thẳng từ tài liệu nguồn (đề đứng riêng, không thành khóa học) |
 | Review | Mời nhiều reviewer cho một khóa, kèm lời nhắn và hạn. Góp ý gắn với tài liệu và vị trí (bài, slide, chương, cảnh, bước, câu hỏi), trả lời trong luồng, đánh dấu đã xử lý / mở lại. Kết luận "Cần sửa" bắt buộc nói rõ cần sửa gì. Gửi lại mở vòng review mới. Thẻ khóa học hiện tình trạng review |
 | Thông báo | Chuông ở góc trên bên phải (Trang chủ, Thư viện, trang khóa, trang review; số chưa đọc, bấm là mở đúng trang) và email. Reviewer: được mời review, mời review lại, nhắc khi còn dưới 24 giờ tới hạn. Người soạn: kết luận review, góp ý mới (chỉ trong app; nhiều góp ý liên tiếp của cùng người gộp thành một dòng có số đếm), kết quả gửi gói sang LMS. Email gửi bằng job nền, kiểm lại lời mời còn hiệu lực trước khi gửi |
 | Xuất | Xuất bản cả khóa (bỏ qua tài liệu không đổi, nêu lý do tài liệu bị chặn). Gói SCORM 1.2 cùng giao diện học. Đề kiểm tra QTI 2.1 kèm đáp án, tiêu chí chấm và lời nhắc cho AI chấm của LMS công ty. **Gửi sang LMS công ty qua API**: xác nhận đúng các phiên bản sẽ gửi, worker gửi gói, lưu mã gói hoặc lỗi, gửi lại khi lỗi; sửa và xuất bản lại sau đó không đổi gói đã gửi. Trang demo LMS công ty (http://localhost:5196) nhận gói qua API hoặc nhập tay |
@@ -100,7 +99,7 @@ Xuất bản → Xuất khóa học ──────────────�
 
 ## Kịch bản demo nhanh
 
-1. Vai **Người soạn**: tạo khóa mới ở Trang chủ, đi qua Chi tiết → Dàn ý → Nội dung; ở trang khóa bấm **Chốt nội dung** rồi tạo Bộ slide, Đề kiểm tra từ bản đã chốt. Khóa "Docker Volume cơ bản" đang **Cần sửa**. Mở **Xem review**: anh Nam góp ý ở Bài 3. Bấm **Sửa chỗ này**, sửa, quay lại đánh dấu **Đã xử lý**, rồi **Đã sửa, gửi lại review**.
+1. Vai **Người soạn**: tạo khóa mới ở Trang chủ, đi qua Chi tiết → Dàn ý bài học → Tạo khóa học; ở Course Workspace thêm Slide vào một bài, tạo Đề kiểm tra cuối khóa, rồi **Phát hành khóa**. Khóa "Docker Volume cơ bản" đang **Cần sửa**. Mở **Xem review**: anh Nam góp ý ở Bài 3. Bấm **Sửa chỗ này**, sửa, quay lại đánh dấu **Đã xử lý**, rồi **Đã sửa, gửi lại review**.
 2. Mở khóa "SQL cho phân tích dữ liệu" → **Review** → **Mời review**, chọn Phạm Thu Hà, ghi lời nhắn.
 3. Đổi sang vai **Reviewer** (Phạm Thu Hà): hộp **Cần review** có khóa vừa mời và khóa An toàn thông tin. Mở khóa, bấm **Xem** một tài liệu, bấm **Góp ý**, chọn tài liệu và vị trí, viết góp ý. Bấm **Kết luận review** → Duyệt hoặc Cần sửa.
    Vai Reviewer thấy số đỏ ở chuông **Thông báo** góc trên bên phải: lời mời vừa gửi. Email cùng nội dung ở Mailpit http://localhost:8025.

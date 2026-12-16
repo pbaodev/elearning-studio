@@ -3,25 +3,28 @@ import re
 
 from sqlalchemy import select
 
+from app.modules.courses.service import kit_artifacts, kit_lessons
 from app.shared import tables as t
 from app.shared.db import many, one
 
-FORMAT_NAMES = {"qr": "Tài liệu nhanh", "deck": "Bộ slide", "scenario": "Tình huống", "video": "Video", "guide": "Hướng dẫn từng bước"}
+FORMAT_NAMES = {"qr": "Bài đọc", "exam": "Đề kiểm tra", "deck": "Bộ slide", "scenario": "Tình huống", "video": "Video", "guide": "Hướng dẫn từng bước"}
 _ch = t.source_chunks.c
 
 
-def _cites(a: dict) -> list[dict]:
+def _cites(a: dict, lesson_no: dict[str, int]) -> list[dict]:
+    """Chỗ item trích tài liệu nguồn; "where" bắt đầu bằng số thứ tự bài trong khóa"""
     c = a["content"] or {}
-    name = FORMAT_NAMES.get(a["type"])
+    n = lesson_no.get(a["lessonId"] or "")
+    name = f"Bài {n} · {FORMAT_NAMES.get(a['type'])}" if n else FORMAT_NAMES.get(a["type"])
     out = []
     lessons = [x for x in c.get("lessons") or [] if x.get("kind") == "lesson"]
-    for i, lesson in enumerate(lessons):
+    for lesson in lessons:
         for b in lesson.get("blocks") or []:
             if b.get("srcRef"):
-                out.append({"ref": b["srcRef"], "artifactId": a["id"], "lessonId": lesson.get("id"), "where": f"{name} · Bài {i + 1} · {b.get('h') or lesson.get('title')}"})
+                out.append({"ref": b["srcRef"], "artifactId": a["id"], "lessonId": lesson.get("id"), "where": f"{name} · {b.get('h') or lesson.get('title')}"})
     for i, q in enumerate((c.get("quiz") or {}).get("questions") or []):
         if q.get("srcRef"):
-            out.append({"ref": q["srcRef"], "artifactId": a["id"], "where": f"Bài kiểm tra · Câu {i + 1}"})
+            out.append({"ref": q["srcRef"], "artifactId": a["id"], "where": f"{name} · Câu {i + 1}"})
     for i, s in enumerate(c.get("slides") or []):
         if s.get("srcRef"):
             where = f'{name} · đoạn "{s.get("title")}"' if a["type"] == "video" else f"{name} · Slide {i + 1} · {s.get('title')}"
@@ -38,7 +41,8 @@ def source_changes(kit_id: str) -> list[dict]:
     if not k or not k["sourceIds"]:
         return []
     srcs = many(select(t.sources.c.id, t.sources.c.name, t.sources.c.version, t.sources.c.status).where(t.sources.c.id.in_(k["sourceIds"])))
-    cites = [x for a in many(select(t.artifacts).where(t.artifacts.c.kitId == kit_id)) for x in _cites(a)]
+    lesson_no = {x["id"]: i + 1 for i, x in enumerate(kit_lessons(kit_id, []))}
+    cites = [x for a in kit_artifacts(kit_id) for x in _cites(a, lesson_no)]
     result = []
     for s in srcs:
         if s["status"] != "ready":

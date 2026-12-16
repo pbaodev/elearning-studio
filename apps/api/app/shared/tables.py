@@ -17,7 +17,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 EMBED_DIM = 1536
 ROLES = ("admin", "author", "reviewer")
-ARTIFACT_TYPES = ("master", "qr", "deck", "scenario", "video", "guide", "exam")
+# Loại Learning Item. Tên lưu trữ giữ như cũ: qr = Bài đọc (Reading), deck = Slide, exam = Đề kiểm tra (Assessment)
+ARTIFACT_TYPES = ("qr", "deck", "scenario", "video", "guide", "exam")
+LESSON_KINDS = ("lesson", "assessment")
 REVIEW_STATUS = ("pending", "approved", "changes")
 
 meta = MetaData()
@@ -126,11 +128,28 @@ images = Table(
     _ts("created_at", "createdAt"),
 )
 
-# master = Nội dung (chỉ dùng nội bộ, không xuất); các loại còn lại là định dạng cho người học
+# Bài học của khóa (Course → Lesson → Learning Item). kind: lesson | assessment (bài kiểm tra cuối khóa, luôn ở cuối)
+lessons = Table(
+    "lessons", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("kit_id", "kitId", "kits.id", nullable=False, ondelete="CASCADE"),
+    Column("ord", Integer, nullable=False, server_default=text("0")),
+    Column("kind", Text, nullable=False, server_default=text("'lesson'")),
+    Column("title", Text, nullable=False),
+    Column("summary", Text, nullable=False, server_default=text("''")),
+    # mục tiêu học của bài (chuỗi); Phase 4 tách bảng khi câu hỏi cần gắn với từng mục tiêu
+    Column("objectives", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    _ts("created_at", "createdAt"),
+    _ts("updated_at", "updatedAt"),
+)
+
+# Learning Item: một định dạng trong một bài. lessonId trống: đề trong Kho đề (khóa ẩn)
 artifacts = Table(
     "artifacts", meta, _id(),
     _fk("org_id", "orgId", "orgs.id", nullable=False),
     _fk("kit_id", "kitId", "kits.id", nullable=False, ondelete="CASCADE"),
+    _fk("lesson_id", "lessonId", "lessons.id", ondelete="CASCADE"),
+    Column("ord", Integer, nullable=False, server_default=text("0")),
     Column("type", Text, nullable=False),
     Column("title", Text, nullable=False),
     Column("summary", Text, nullable=False, server_default=text("''")),
@@ -155,6 +174,18 @@ artifact_versions = Table(
     _fk("published_by", "publishedBy", "users.id"),
     _ts("created_at", "createdAt"),
     PrimaryKeyConstraint("artifactId", "version"),
+)
+
+# Phiên bản cả khóa: ghim phiên bản đã xuất bản của từng item { itemId: version } để xuất gói đúng một bộ
+course_releases = Table(
+    "course_releases", meta, _id(),
+    _fk("org_id", "orgId", "orgs.id", nullable=False),
+    _fk("kit_id", "kitId", "kits.id", nullable=False, ondelete="CASCADE"),
+    Column("version", Integer, nullable=False),
+    Column("items", JSONB, nullable=False),
+    Column("note", Text, nullable=False, server_default=text("''")),
+    _fk("created_by", "createdBy", "users.id"),
+    _ts("created_at", "createdAt"),
 )
 
 jobs = Table(
@@ -265,6 +296,9 @@ lms_exports = Table(
     _ts("sent_at", "sentAt", nullable=True, default=False),
 )
 
+Index("lessons_kit", lessons.c.kitId, lessons.c.ord)
+Index("artifacts_lesson", artifacts.c.lessonId, artifacts.c.ord)
+Index("course_releases_kit", course_releases.c.kitId, course_releases.c.version, unique=True)
 Index("notifications_user", notifications.c.userId, notifications.c.createdAt)
 Index("lms_exports_kit", lms_exports.c.kitId, lms_exports.c.createdAt)
 

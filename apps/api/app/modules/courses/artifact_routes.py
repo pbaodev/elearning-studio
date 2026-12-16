@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select
 
 from app.modules.courses.ai_edit import ai_block, ai_edit_block, ai_lesson, generate_questions
-from app.modules.courses.master import locked_master, master_hits, require_locked
+from app.modules.courses.knowledge import course_hits
 from app.modules.courses.publish import publish_artifact
 from app.modules.courses.schemas import QuestionType
 from app.modules.courses.service import artifact_dto, artifact_meta, get_artifact, get_kit, is_bank, set_artifact
@@ -160,8 +160,8 @@ def new_questions(artifact_id: str, body: GenQuestions, u: Editor) -> dict:
     a = get_artifact(u.org_id, artifact_id)
     existing = [q.get("q") for q in ((a["content"] or {}).get("quiz") or {}).get("questions") or []]
     # căn cứ ra câu hỏi: nội dung đã chốt nếu có, không thì tài liệu nguồn
-    m = locked_master(a["kitId"])
-    qs = generate_questions(get_kit(u.org_id, a["kitId"]), body.level, body.count, body.focus, existing, body.types, master_hits(m.content) if m else None)
+    hits = course_hits(a["kitId"]) or None
+    qs = generate_questions(get_kit(u.org_id, a["kitId"]), body.level, body.count, body.focus, existing, body.types, hits)
     return {"questions": qs}
 
 
@@ -169,8 +169,8 @@ def new_questions(artifact_id: str, body: GenQuestions, u: Editor) -> dict:
 def new_lesson(artifact_id: str, body: GenLesson, u: Editor) -> dict:
     """AI soạn thêm một bài học: nội dung soạn từ tài liệu nguồn; Tài liệu nhanh soạn từ nội dung đã chốt"""
     a = get_artifact(u.org_id, artifact_id)
-    if a["type"] not in ("master", "qr"):
-        raise bad_request("Chỉ thêm bài học cho Nội dung hoặc Tài liệu nhanh")
+    if a["type"] != "qr":
+        raise bad_request("Chỉ thêm phần bài cho Bài đọc")
     return {"lesson": ai_lesson(get_kit(u.org_id, a["kitId"]), a["type"], body.title, body.instruction)}
 
 
@@ -183,8 +183,6 @@ def regenerate(artifact_id: str, u: Editor, body: Regenerate | None = None) -> d
         raise conflict("AI đang soạn tài liệu này")
     if a["publishedVersion"] and not force:
         raise bad_request('Tài liệu đã xuất bản. Sửa trực tiếp hoặc dùng "Sửa bằng AI" cho từng phần.')
-    if a["type"] != "master":
-        require_locked(a["kitId"])
     audit(u, "artifact.regenerate", a["id"])
     set_artifact(a["id"], status="generating")
     job = enqueue(u.org_id, "exam.generate" if a["type"] == "exam" else "artifact.generate", {"artifactId": a["id"]}, u.id)

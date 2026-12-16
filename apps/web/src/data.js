@@ -1,16 +1,12 @@
 // Hằng số giao diện: dạng tài liệu, mức kỹ năng, ảnh minh họa.
 
 export const FORMATS = {
-  master: {
-    name: 'Nội dung', en: 'Master Content', bg: '#eceef1', fg: '#20242d',
-    desc: 'Bản nội dung đầy đủ để duyệt; mọi định dạng soạn từ bản này', long: 'Soạn và duyệt nội dung một lần; chốt xong mới tạo Tài liệu nhanh, slide, video, tình huống, đề kiểm tra', note: 'Chỉ dùng nội bộ, không xuất cho người học',
-  },
   qr: {
-    name: 'Tài liệu nhanh', en: 'Quick Reference', bg: '#e3f1fd', fg: '#1e88e5',
-    desc: 'Những điều cốt lõi trong một khóa ngắn', long: 'Một khóa ngắn bao quát toàn bộ chủ đề', note: 'Nên gọn, khoảng 3 bài',
+    name: 'Bài đọc', en: 'Reading', bg: '#e3f1fd', fg: '#1e88e5',
+    desc: 'Kiến thức của bài, có trích nguồn; slide, video, tình huống trong bài soạn từ đây', long: 'Bài đọc tương tác: khối nội dung, thẻ lật, kiểm tra nhanh', note: 'Mỗi bài học một bài đọc',
   },
   deck: {
-    name: 'Bộ slide', en: 'Training Deck', bg: '#fff1dc', fg: '#e8930c',
+    name: 'Slide', en: 'Slide', bg: '#fff1dc', fg: '#e8930c',
     desc: 'Slide gọn đẹp, dễ chia sẻ và cập nhật', long: 'Slide để trình bày hoặc gửi đi',
   },
   guide: {
@@ -31,7 +27,7 @@ export const FORMATS = {
   },
 }
 // thứ tự học trong một khóa
-export const TYPE_ORDER = ['master', 'qr', 'deck', 'scenario', 'video', 'guide', 'exam']
+export const TYPE_ORDER = ['qr', 'deck', 'scenario', 'video', 'guide', 'exam']
 
 /** Dạng câu hỏi, theo thứ tự hiện trong menu */
 export const QTYPES = { mc: 'Một đáp án', mr: 'Nhiều đáp án', tf: 'Đúng / Sai', fill: 'Điền chỗ trống', order: 'Sắp thứ tự', match: 'Ghép cặp', cat: 'Phân loại kéo thả', essay: 'Tự luận', code: 'Bài code' }

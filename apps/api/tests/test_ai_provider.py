@@ -147,3 +147,26 @@ def test_openai_embeddings_request_column_size() -> None:
     client = FakeClient()
     _provider(client, send_embed_dimensions=True).embed(model="e", texts=["a"])
     assert client.calls[0][1]["dimensions"] == EMBED_DIM
+
+
+def test_usage_in_transaction_rolls_back_with_the_caller(ctx) -> None:  # noqa: ANN001
+    # Arrange: seed ghi ai_usage trong giao dịch của mình, không mở giao dịch riêng
+    from sqlalchemy import func, select
+
+    from app.adapters.ai import _track, usage_in_transaction
+    from app.shared import tables as t
+    from app.shared.db import scalar, unit_of_work
+
+    count = select(func.count()).select_from(t.ai_usage).where(t.ai_usage.c.feature == "inline_test")
+    class Rollback(Exception):
+        pass
+
+    # Act
+    with pytest.raises(Rollback), unit_of_work(), usage_in_transaction():
+        _track(ctx.ids.orgId, "inline_test", "m", 1, 1)
+        assert scalar(count) == 1
+        raise Rollback
+
+    # Assert
+    with unit_of_work():
+        assert scalar(count) == 0

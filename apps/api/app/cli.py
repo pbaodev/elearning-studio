@@ -15,10 +15,11 @@ def main(argv: list[str]) -> int:
         print("Đã migrate")
         return 0
     if cmd == "seed":
+        from app.adapters.ai import usage_in_transaction
         from app.db.seed import DEMO_PASSWORD, seed
         from app.modules.identity.demo_accounts import ADMIN_EMAIL, AUTHOR_EMAIL, REVIEWER_EMAIL
         run_migrations()
-        with unit_of_work():
+        with unit_of_work(), usage_in_transaction():
             seed()
         print(f"Đã tạo dữ liệu mẫu. Đăng nhập: {ADMIN_EMAIL}, {AUTHOR_EMAIL} hoặc {REVIEWER_EMAIL} / {DEMO_PASSWORD}")
         return 0

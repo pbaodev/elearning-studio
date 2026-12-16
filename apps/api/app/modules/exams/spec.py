@@ -8,9 +8,9 @@ from sqlalchemy import select
 from app.modules.courses.ai_edit import generate_questions
 from app.modules.courses.content import js_round
 from app.modules.courses.jobs import mark_failed_if_final
-from app.modules.courses.master import locked_master, master_hits
+from app.modules.courses.knowledge import course_hits
 from app.modules.courses.schemas import QuestionType
-from app.modules.courses.service import get_kit, set_artifact
+from app.modules.courses.service import get_kit, is_bank, set_artifact
 from app.modules.exams.matrix import DIFF_NAME, TYPE_NAME
 from app.modules.sources.service import Hit
 from app.shared import tables as t
@@ -115,10 +115,11 @@ def generate_exam(ctx: JobCtx) -> dict | None:
         return None
     plan = (a["content"] or {}).get("plan") or {}
     try:
-        # khóa đã chốt nội dung: ra đề từ nội dung; đề trong kho đề tạo từ tài liệu: ra đề từ tài liệu nguồn
-        m = locked_master(a["kitId"])
-        content = build_exam(get_kit(a["orgId"], a["kitId"]), ExamSpec.model_validate(plan.get("outline") or {}), ctx, master_hits(m.content) if m else None)
-        set_artifact(a["id"], content={**content, "plan": {**plan, **({"basedOn": m.version} if m else {})}}, status="published" if a["publishedVersion"] else "draft")
+        # đề của khóa: ra đề từ Bài đọc của cả khóa (chưa có thì từ tài liệu nguồn); đề trong kho đề tạo từ tài liệu: từ tài liệu nguồn
+        k = get_kit(a["orgId"], a["kitId"])
+        hits = None if is_bank(k) else course_hits(k["id"]) or None
+        content = build_exam(k, ExamSpec.model_validate(plan.get("outline") or {}), ctx, hits)
+        set_artifact(a["id"], content={**content, "plan": plan}, status="published" if a["publishedVersion"] else "draft")
         return {"artifactId": a["id"]}
     except Exception:
         mark_failed_if_final(ctx, a["id"])

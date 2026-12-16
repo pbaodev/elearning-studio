@@ -1,7 +1,9 @@
 """AI Gateway: một chỗ gọi AI cho cả API và Worker, áp chung hạn mức tháng và ghi lượng token.
 Gọi máy chủ AI nào là việc của adapters/ai_provider.py (theo AI_PROVIDER). AI_PROVIDER=mock trả kết quả giả lập (test, chạy không có key)."""
 import base64
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from functools import lru_cache
 
@@ -12,7 +14,7 @@ from app.adapters.ai_provider import OpenAIProvider, build_client, config_from
 from app.adapters.mock_embed import mock_embed
 from app.config import settings
 from app.shared import tables as t
-from app.shared.db import independent, scalar
+from app.shared.db import db, independent, scalar
 from app.shared.errors import AppError
 
 EMBED_BATCH = 96
@@ -31,10 +33,27 @@ def _provider() -> OpenAIProvider:
     return OpenAIProvider(cfg, build_client(cfg))
 
 
+_usage_inline: ContextVar[bool] = ContextVar("ai_usage_inline", default=False)
+
+
+@contextmanager
+def usage_in_transaction() -> Iterator[None]:
+    """Ghi ai_usage trong giao dịch đang mở. Dùng cho seed: giao dịch riêng sẽ chờ khóa TRUNCATE và org chưa commit"""
+    token = _usage_inline.set(True)
+    try:
+        yield
+    finally:
+        _usage_inline.reset(token)
+
+
 def _track(org_id: str, feature: str, model: str, inp: int = 0, out: int = 0) -> None:
+    row = t.ai_usage.insert().values(orgId=org_id, feature=feature, model=model, inputTokens=inp or 0, outputTokens=out or 0)
+    if _usage_inline.get():
+        db().execute(row)
+        return
     # giao dịch riêng: lượng token đã dùng vẫn được ghi khi thao tác chính lỗi
     with independent() as c:
-        c.execute(t.ai_usage.insert().values(orgId=org_id, feature=feature, model=model, inputTokens=inp or 0, outputTokens=out or 0))
+        c.execute(row)
 
 
 def month_start() -> datetime:

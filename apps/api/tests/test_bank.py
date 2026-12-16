@@ -28,7 +28,10 @@ def test_matrix_exam_reserve_and_qti_sections(ctx):
     assert len([q for q in qs if q["type"] == "tf" and q["level"] == 1]) == 4
     assert len([q for q in qs if q["type"] == "mr" and q["level"] == 2]) == 2
     assert len(qs) == 6
-    assert e["quiz"]["matrix"] == matrix and e["quiz"]["pick"] == 3 and e["plan"]["basedOn"] == 1
+    assert e["quiz"]["matrix"] == matrix and e["quiz"]["pick"] == 3
+    # đề của khóa nằm trong bài kiểm tra cuối khóa
+    k = ctx.author("GET", f"/api/kits/{docker['id']}").body
+    assert k["lessons"][-1]["kind"] == "assessment" and r.body["id"] in [i["id"] for i in k["lessons"][-1]["items"]]
     assert [c["t"] for c in next(q for q in qs if q["type"] == "tf")["choices"]] == ["Đúng", "Sai"]
 
     def approve(pred):
@@ -81,11 +84,13 @@ def test_exam_straight_from_sources_is_standalone(ctx):
     assert ctx.author("GET", f"/api/kits/{r.body['kitId']}").status == 404
 
 
-def test_exam_from_unlocked_kit_blocked(ctx):
-    c = ctx.author("POST", "/api/kits", {"goal": "Khóa mới chưa có nội dung"})
+def test_exam_from_kit_without_readings_uses_sources(ctx):
+    c = ctx.author("POST", "/api/kits", {"goal": "Khóa mới chưa có bài học"})
     drain_jobs()
     r = ctx.author("POST", "/api/exams", {"from": "kit", "kitId": c.body["id"], "matrix": [{"type": "mc", "level": 1, "count": 2}]})
-    assert r.status == 400 and r.body["error"]["code"] == "master_not_locked"
+    assert r.status == 200
+    drain_jobs()
+    assert len(ctx.author("GET", f"/api/artifacts/{r.body['id']}").body["quiz"]["questions"]) == 4
 
 
 def test_true_false_always_two_ordered_choices_not_shuffled():

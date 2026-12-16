@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.modules.courses import artifact_routes, kit_publish_routes, kit_routes, view
+from app.modules.courses import artifact_routes, kit_publish_routes, kit_routes, lesson_routes, view
 from app.modules.exams import bank_routes
 from app.modules.identity import auth_routes, misc_routes, users_routes
 from app.modules.lms_export import routes as lms_routes
@@ -41,6 +41,8 @@ def create_app(migrate: bool = False) -> FastAPI:
     app.include_router(kit_publish_routes.router, prefix="/api/kits", tags=["courses"])
     app.include_router(lms_routes.router, prefix="/api/kits", tags=["lms-export"])
     app.include_router(kit_routes.router, prefix="/api/kits", tags=["courses"])
+    app.include_router(lesson_routes.kit_router, prefix="/api/kits", tags=["courses"])
+    app.include_router(lesson_routes.router, prefix="/api/lessons", tags=["courses"])
     app.include_router(bank_routes.router, prefix="/api/exams", tags=["exams"])
     app.include_router(artifact_routes.router, prefix="/api/artifacts", tags=["courses"])
     app.include_router(view.router, prefix="/api/view", tags=["courses"])

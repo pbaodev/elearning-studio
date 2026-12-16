@@ -5,7 +5,6 @@ from app.adapters.ai import ai_json
 from app.modules.courses import schemas as S
 from app.modules.courses.content import qr_content
 from app.modules.courses.drafts import ai_rewrite, draft_qr, hits_text
-from app.modules.courses.master import locked_master, master_hits
 from app.modules.courses.schemas import NULL_BLOCK, NULL_QUESTION
 from app.modules.courses.service import brief_of
 from app.modules.sources.service import Hit, search_sources
@@ -47,12 +46,11 @@ def ai_block(kit: dict, instruction: str) -> dict:
 
 
 def ai_lesson(kit: dict, type_: str, title: str, instruction: str) -> dict:
-    """Một bài học mới. Nội dung: căn cứ là tài liệu nguồn. Tài liệu nhanh: căn cứ là nội dung đã chốt (chưa chốt thì tài liệu nguồn)"""
-    m = locked_master(kit["id"]) if type_ == "qr" else None
-    hits = master_hits(m.content) if m else search_sources(kit["orgId"], kit["sourceIds"], f"{title}. {instruction}", 10)
+    """Một phần bài mới trong Bài đọc, căn cứ là tài liệu nguồn của khóa"""
+    hits = search_sources(kit["orgId"], kit["sourceIds"], f"{title}. {instruction}", 10)
     outline = {"sections": [{"t": title, "items": [instruction] if instruction else []}]}
     r = draft_qr(kit["orgId"], brief_of(kit), {"title": title, "summary": instruction or title}, outline, hits, "lesson")
-    c = qr_content({"lessons": r["lessons"][:1], "questions": []}, kit, hits, bool(m) or bool(kit["sourceIds"]), max_lessons=1, quiz=False)
+    c = qr_content({"lessons": r["lessons"][:1], "questions": []}, kit, hits, bool(kit["sourceIds"]), max_lessons=1, quiz=False)
     if not c["lessons"]:
         raise bad_request("AI chưa soạn được bài học, thử lại hoặc viết yêu cầu cụ thể hơn")
     return {**c["lessons"][0], "title": title}

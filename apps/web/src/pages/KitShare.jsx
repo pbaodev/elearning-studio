@@ -190,8 +190,8 @@ export function ExamCreateModal({ open, onClose, kit, onCreated }) {
   const [sourceIds, setSourceIds] = useState([])
   const kits = useQuery({ queryKey: ['kits'], queryFn: () => get('/kits'), enabled: open && !kit })
   const sources = useQuery({ queryKey: ['sources'], queryFn: () => get('/sources'), enabled: open && !kit && from === 'sources' })
-  // khóa có thể ra đề: đã chốt nội dung
-  const ready = (kits.data ?? []).filter((k) => k.artifacts.some((a) => a.type === 'master' && a.publishedVersion))
+  // khóa có thể ra đề: khóa học thật (không phải đề trong Kho đề)
+  const ready = (kits.data ?? []).filter((k) => !k.bank)
   const chosen = kit ?? ready.find((k) => k.id === kitId)
   const [o, setO] = useState(() => ({ title: '', focus: '', matrix: DEFAULT_MATRIX, reserve: 2, mode: 'official', minutes: 30, passScore: 80, attempts: 2 }))
   const [busy, setBusy] = useState(false)

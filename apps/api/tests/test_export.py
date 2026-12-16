@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from helpers import unzip
+from helpers import kit_by, unzip
 
 from app.config import settings
 from app.modules.exams.qti import item_xml
@@ -73,9 +73,8 @@ def test_qti_partial_scoring_and_escaping():
     assert "<p>Điền <textEntryInteraction" in f and f.count('caseSensitive="false"') == 2
 
 
-def test_scorm_never_includes_internal_content(ctx, player):
-    k = next(x for x in ctx.author("GET", "/api/kits").body if any(a["type"] == "master" and a["publishedVersion"] for a in x["artifacts"]))
-    info = ctx.author("GET", f"/api/kits/{k['id']}/export/scorm/info").body
-    assert all(x["type"] != "master" for x in info["included"] + info["excluded"])
+def test_scorm_items_follow_lesson_order(ctx, player):
+    k = ctx.author("GET", f"/api/kits/{kit_by(ctx.author, 'Docker')['id']}").body
+    expected = [i["id"] for x in k["lessons"] for i in x["items"] if i["publishedVersion"] and i["type"] != "exam"]
     course = json.loads(unzip(ctx.author("GET", f"/api/kits/{k['id']}/export/scorm").body)["course.js"].decode().removeprefix("window.COURSE = ").rstrip().rstrip(";"))
-    assert all(x["type"] != "master" for x in course["items"])
+    assert [x["id"] for x in course["items"]] == expected and expected

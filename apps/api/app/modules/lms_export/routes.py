@@ -60,7 +60,7 @@ def scorm_info(kit_id: str, u: Editor) -> dict:
         "exams": exams,
         "included": [{"id": a["id"], "type": a["type"], "title": a["title"], "version": a["publishedVersion"]} for a in arts if a["publishedVersion"] and a["type"] not in ("exam", "master")],
         "excluded": [{"id": a["id"], "type": a["type"], "title": a["title"], "reason": "Chưa xuất bản" if not a["publishedVersion"] else NOT_IN_SCORM}
-                     for a in arts if a["type"] != "master" and (not a["publishedVersion"] or a["type"] == "exam")],
+                     for a in arts if (not a["publishedVersion"] or a["type"] == "exam")],
         "lms": {"name": settings().LMS_NAME, "configured": lms_client.configured()},
     }
 
@@ -104,7 +104,7 @@ def _pin_versions(u: AuthUser, k: dict, body: SendRequest) -> tuple[str, dict[st
         if not _approved(published_content(a)["content"]):
             raise bad_request("Đề chưa có câu nào được duyệt")
         return a["title"], {a["id"]: a["publishedVersion"]}, a["id"]
-    arts = many(select(t.artifacts).where(_a.kitId == k["id"], _a.publishedVersion.is_not(None), _a.type.not_in(["exam", "master"])))
+    arts = many(select(t.artifacts).where(_a.kitId == k["id"], _a.publishedVersion.is_not(None), _a.type != "exam"))
     if not arts:
         raise bad_request("Khóa chưa có tài liệu học nào được xuất bản")
     return k["title"], {a["id"]: a["publishedVersion"] for a in arts}, None

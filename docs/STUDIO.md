@@ -12,7 +12,7 @@ Chỉ làm ra khóa học, không vận hành việc học: soạn khóa bằng 
 |---|---|
 | Giữ | Tài liệu nguồn, luồng tạo khóa (chi tiết → dàn ý → AI soạn), các trình soạn (Tài liệu nhanh, Slide, Tình huống, Video, Đề kiểm tra), ảnh, video AI, xuất bản có phiên bản, xuất SCORM 1.2, đề QTI 2.1, trang demo LMS công ty |
 | Bỏ | Vai người học, Khóa học của tôi, trình học trên web, tiến độ học, AI Tutor, thi và giám sát, chấm bài, kế hoạch đào tạo (KPI, khoảng cách kỹ năng, đội ngũ, trợ lý giám đốc), phân tích học tập, giao khóa, đường dẫn chia sẻ, xAPI, webhook |
-| Thêm | Vai admin và reviewer, quản trị người dùng, review khóa học (mời, góp ý theo vị trí, kết luận, nhiều vòng), trang xem câu hỏi kèm đáp án, Nội dung và luồng chốt nội dung, Kho đề, dạng câu Đúng/Sai, thông báo (chuông + email), gửi gói sang LMS công ty qua API |
+| Thêm | Vai admin và reviewer, quản trị người dùng, review khóa học (mời, góp ý theo vị trí, kết luận, nhiều vòng), trang xem câu hỏi kèm đáp án, cấu trúc Khóa → Bài học → Learning Item, Kho đề, dạng câu Đúng/Sai, thông báo (chuông + email), gửi gói sang LMS công ty qua API |
 
 Bảng bị bỏ khỏi CSDL: `departments`, `positions`, `user_skills`, `skill_events`, `kpis`, `evidence`, `assignments`, `progress`, `attempts`, `tutor_messages`, `content_chunks`, `outbox`. Bảng `skills` giữ lại làm danh mục kỹ năng để gắn khóa học. Bảng mới: `kit_reviews`, `review_comments`, `notifications`, `lms_exports`.
 
@@ -57,25 +57,24 @@ Chặn ở API: `require_editor` (author, admin), `require_admin`; reviewer qua 
 - Reviewer phải soát cùng một kiến thức ở nhiều định dạng; sửa một ý phải sửa nhiều chỗ.
 - Chọn định dạng trước khi biết nội dung; soạn sai thì tốn AI cho cả bộ.
 
-**Luồng mới:**
+**Luồng hiện tại (Phase 1): Course → Lesson → Learning Item**
 
 | Bước | Ai làm | Kết quả |
 |---|---|---|
-| 1. Chi tiết | AI đề xuất, người soạn sửa | Đối tượng, mục tiêu, kỹ năng và mức. Không còn chọn định dạng ở bước này |
-| 2. Dàn ý nội dung | AI đề xuất, người soạn sửa | 3–8 bài, mỗi bài các ý chính |
-| 3. Nội dung | AI viết, người soạn sửa, reviewer góp ý | Bản nội dung đầy đủ có trích nguồn, chỉ dùng nội bộ |
-| 4. Chốt nội dung | Người soạn | Lưu nội dung thành phiên bản (v1, v2…) |
-| 5. Định dạng | AI soạn từ bản đã chốt | Tài liệu nhanh, slide, video, tình huống, đề kiểm tra; mỗi định dạng ghi soạn từ phiên bản nào |
+| 1. Chi tiết | AI đề xuất, người soạn sửa | Đối tượng, mục tiêu, kỹ năng và mức |
+| 2. Dàn ý bài học | AI đề xuất, người soạn sửa | Tối đa 12 bài, mỗi bài tên, mục đích và các ý chính (`details.outline`) |
+| 3. Soạn khóa | AI | Mỗi mục dàn ý thành một Lesson (bảng `lessons`) với một Bài đọc (`qr`) AI viết từ tài liệu nguồn, có trích nguồn |
+| 4. Course Workspace | Người soạn | Cây bài học: thêm, đổi tên, đổi thứ tự, xóa bài; thêm Learning Item (Slide, Video, Tình huống, Bài đọc) vào từng bài; mở item bằng editor sẵn có |
+| 5. Phát hành | Người soạn | Xuất bản item sẵn sàng và ghim phiên bản của cả khóa (`course_releases`, v1, v2…) |
 
 Quyết định chi tiết:
-- Định dạng chỉ dùng các đoạn của nội dung đã chốt làm căn cứ; khối trích nguồn giữ nguyên mã tài liệu và đoạn nguồn gốc, nên trích dẫn và cảnh báo "tài liệu nguồn có bản mới" vẫn đúng.
-- Chưa chốt thì API chặn tạo định dạng, tạo đề, soạn lại (`master_not_locked`), không chỉ khóa nút.
-- Sửa nội dung sau khi chốt không ảnh hưởng định dạng đã có. Chốt lại thì định dạng soạn từ bản cũ hiện "Soạn từ v1, đã có v2 · Soạn lại"; soạn lại chỉ thay bản nháp, bản đã xuất bản giữ nguyên tới khi xuất bản lại.
-- Chỗ thiếu căn cứ trong nội dung là cảnh báo khi chốt (không chặn) và không được dùng khi soạn định dạng.
-- Nội dung không có bài kiểm tra, không vào gói SCORM, không xuất bản cùng "xuất bản cả khóa".
+- Bỏ "Nội dung" (master) và bước chốt. Migration `0005_lessons` xóa các bản master cũ; dữ liệu mẫu tạo lại theo cấu trúc mới.
+- Item khác trong bài (slide, video, tình huống) soạn từ Bài đọc của chính bài đó (`knowledge.lesson_hits`), không có Bài đọc thì tìm trong tài liệu nguồn. Đề kiểm tra dùng Bài đọc của cả khóa (`course_hits`).
+- Đề kiểm tra nằm trong bài "Đánh giá cuối khóa" (`kind = assessment`), luôn đứng cuối.
+- Thời lượng tính từ nội dung, không lưu (`duration.estimate_minutes`): Bài đọc 200 từ/phút, slide theo ghi chú người trình bày 140 từ/phút, video theo độ dài, đề theo số câu, tình huống 1,5 phút/cảnh.
+- Gói SCORM đi theo thứ tự bài và item. Cảnh báo "tài liệu nguồn có bản mới" chỉ rõ "Bài n · dạng · mục".
+- Tên lưu trữ giữ nguyên, chỉ đổi tên hiển thị: `qr` = Bài đọc, `deck` = Slide, `exam` = Đề kiểm tra.
 - Đề trong Kho đề tạo thẳng từ tài liệu nằm trong một khóa ẩn (`details.bank`) để dùng chung luồng soạn, review, xuất QTI; khóa ẩn không hiện trong danh sách khóa học, xóa đề thì xóa luôn khóa ẩn.
-- Hộp chốt liệt kê từng khối thiếu căn cứ / chưa có nguồn kèm tên bài và nút "Sửa chỗ này" (mở đúng bài, cuộn tới và làm nổi khối). Trên khối thiếu căn cứ: "Tìm lại trong tài liệu nguồn" (AI) hoặc "Tự viết đoạn này" (khối được đánh dấu chưa có nguồn để reviewer kiểm tra).
-- Tên hiển thị là "Nội dung" (migration `0002_master_title` đổi tên các bản đã có, không đổi nội dung).
 - Bỏ "Hình thức triển khai" ở bước Chi tiết: bản Studio không vận hành việc học nên trường này không ảnh hưởng gì.
 - Tài liệu nhanh bỏ giới hạn cứng 3 bài (chỉ nhắc nên gọn); nội dung tối đa 8 bài khi AI lập dàn ý.
 

@@ -1,4 +1,6 @@
 """Dữ liệu mẫu: tổ chức "Công ty demo", 1 quản trị, 1 người soạn, 2 reviewer, 6 khóa học lấy từ prototype và vài lượt review.
+Mỗi bài của Tài liệu nhanh trong prototype thành một Lesson có một Bài đọc; slide, video, tình huống, hướng dẫn vào bài "Thực hành và tổng kết";
+đề kiểm tra vào bài kiểm tra cuối khóa.
 Mật khẩu mẫu của mọi tài khoản: demo1234 (chỉ dùng cho môi trường phát triển). Chạy: python -m app.cli seed"""
 import json
 from dataclasses import dataclass, field
@@ -8,7 +10,6 @@ from pathlib import Path
 from sqlalchemy import select, text
 
 from app.db.seed_exam import seed_exam
-from app.modules.courses.master import MASTER_TITLE
 from app.modules.identity.demo_accounts import ADMIN_EMAIL, AUTHOR_EMAIL, REVIEWER_EMAIL
 from app.modules.sources.service import chunk_existing
 from app.shared import tables as t
@@ -18,7 +19,7 @@ from app.shared.db import db, many, one
 DEMO_PASSWORD = "demo1234"
 P = json.loads((Path(__file__).parent / "seed-data" / "prototype.json").read_text(encoding="utf-8"))
 META_KEYS = {"id", "kitId", "type", "title", "summary", "status", "updated", "img", "viewers", "sessions", "done", "link"}
-TABLES = ("orgs, users, sessions, skills, sources, source_chunks, kits, images, artifacts, artifact_versions, kit_reviews, review_comments, "
+TABLES = ("orgs, users, sessions, skills, sources, source_chunks, kits, lessons, images, artifacts, course_releases, artifact_versions, kit_reviews, review_comments, "
           "notifications, lms_exports, jobs, ai_usage, audit_logs")
 
 
@@ -93,34 +94,58 @@ def _version(artifact_id: str, title: str, summary: str, content: dict, author_i
     db().execute(t.artifact_versions.insert().values(artifactId=artifact_id, version=1, title=title, summary=summary, content=content, publishedBy=author_id, note=note))
 
 
+PRACTICE_TITLE = "Thực hành và tổng kết"
+
+
+@dataclass
+class _KitSeed:
+    org_id: str
+    author_id: str
+    kit: dict
+    linker: "_Linker"
+    art_ids: dict[str, str]
+    lessons: list[str] = field(default_factory=list)
+
+    def lesson(self, title: str, kind: str = "lesson") -> str:
+        row = one(t.lessons.insert().values(orgId=self.org_id, kitId=self.kit["id"], ord=len(self.lessons) + 1, kind=kind, title=title).returning(t.lessons.c.id))
+        self.lessons.append(row["id"])
+        return row["id"]
+
+    def item(self, lesson_id: str, ord_: int, a: dict, title: str, content: dict) -> str:
+        published = a["status"] == "published"
+        linked = self.linker.link(content)
+        row = one(t.artifacts.insert().values(orgId=self.org_id, kitId=self.kit["id"], lessonId=lesson_id, ord=ord_, type=a["type"], title=title, summary=a["summary"],
+                                              content={**linked, "plan": {"type": a["type"], "title": title, "summary": a["summary"]}},
+                                              status="published" if published else "draft", publishedVersion=1 if published else None, img=a["img"],
+                                              updatedAt=_vn_date(a["updated"].split(" ")[0])).returning(t.artifacts.c.id))
+        if published:
+            _version(row["id"], title, a["summary"], linked, self.author_id, "Bản đầu")
+        return row["id"]
+
+
 def _seed_kit(org_id: str, author_id: str, k: dict, src_ids: dict[str, str], linker: _Linker, art_ids: dict[str, str]) -> str:
     first = P["artifacts"].get(k["artifacts"][0]) if k["artifacts"] else None
     kit = one(t.kits.insert().values(
         orgId=org_id, title=k["title"], goal=k["desc"], skillId=k["skill"], level=k["level"], stage="ready", createdBy=author_id, img=(first or {}).get("img") or "server",
         details={"audience": k["audience"], "goals": k["goals"], "takeaways": k["takeaways"], "metrics": k["metrics"], "practice": k["practice"]},
         sourceIds=[src_ids[s["name"]] for s in k["sources"] if s["name"] in src_ids],
-    ).returning(t.kits.c.id))
-    master = None
-    for aid in k["artifacts"]:
-        a = P["artifacts"].get(aid)
-        if not a:
+    ).returning(t.kits.c.id, t.kits.c.orgId))
+    ks = _KitSeed(org_id, author_id, kit, linker, art_ids)
+    arts = [(aid, P["artifacts"][aid]) for aid in k["artifacts"] if aid in P["artifacts"]]
+    for aid, a in arts:
+        if a["type"] != "qr":
             continue
-        published = a["status"] == "published"
-        content = linker.link({**_content_of(a), "plan": {"type": a["type"], "title": a["title"], "summary": a["summary"], "basedOn": 1}})
-        row = one(t.artifacts.insert().values(orgId=org_id, kitId=kit["id"], type=a["type"], title=a["title"], summary=a["summary"], content=content,
-                                              status="published" if published else "draft", publishedVersion=1 if published else None, img=a["img"],
-                                              updatedAt=_vn_date(a["updated"].split(" ")[0])).returning(t.artifacts.c.id))
-        art_ids[aid] = row["id"]
-        if a["type"] == "qr" and master is None:
-            master = {"lessons": [x for x in _content_of(a)["lessons"] if x.get("kind") == "lesson"]}
-        if published:
-            _version(row["id"], a["title"], a["summary"], linker.link(_content_of(a)), author_id, "Bản đầu")
-    # nội dung mẫu: lấy các bài của Tài liệu nhanh, đã chốt v1; các định dạng mẫu coi như soạn từ v1
-    if master:
-        content = linker.link(master)
-        ma = one(t.artifacts.insert().values(orgId=org_id, kitId=kit["id"], type="master", title=MASTER_TITLE, summary=k["desc"], content=content, status="published",
-                                             publishedVersion=1, img="notes").returning(t.artifacts.c.id))
-        _version(ma["id"], MASTER_TITLE, k["desc"], content, author_id, "Chốt nội dung")
+        content = _content_of(a)
+        lessons = [x for x in content.get("lessons") or [] if x.get("kind") == "lesson"]
+        for i, lesson in enumerate(lessons):
+            # bài kiểm tra luyện tập của Tài liệu nhanh đi cùng Bài đọc cuối (Phase 4 tách thành Lesson Quiz)
+            quiz = {"quiz": content["quiz"], "lessons": [lesson, {"id": "quiz", "kind": "quiz", "title": "Bài kiểm tra"}]} if i == len(lessons) - 1 and content.get("quiz") else {}
+            art_ids[f"{aid}#{i}"] = ks.item(ks.lesson(lesson["title"]), 1, a, lesson["title"], {"lessons": [lesson], **quiz})
+    others = [(aid, a) for aid, a in arts if a["type"] != "qr"]
+    if others:
+        practice = ks.lesson(PRACTICE_TITLE)
+        for n, (aid, a) in enumerate(others):
+            art_ids[aid] = ks.item(practice, n + 1, a, a["title"], _content_of(a))
     return kit["id"]
 
 
@@ -148,7 +173,8 @@ def seed() -> SeedIds:
     art_ids: dict[str, str] = {}
     kit_ids = {k["id"]: _seed_kit(org_id, author, k, src_ids, linker, art_ids) for k in P["kits"]}
     sec = one(select(t.kits.c.img).where(t.kits.c.id == kit_ids["k-sec"]))
-    seed_exam(org_id, kit_ids["k-sec"], sec["img"], author)
+    final = one(t.lessons.insert().values(orgId=org_id, kitId=kit_ids["k-sec"], ord=99, kind="assessment", title="Đánh giá cuối khóa").returning(t.lessons.c.id))
+    seed_exam(org_id, kit_ids["k-sec"], sec["img"], author, final["id"])
     _seed_reviews(org_id, author, reviewer, reviewer2, kit_ids, art_ids)
     return SeedIds(org_id, admin, author, reviewer, reviewer2, kit_ids)
 
@@ -162,7 +188,7 @@ def _seed_reviews(org_id: str, author_id: str, ha_id: str, nam_id: str, kits: di
 
     def lesson_of(aid: str, i: int) -> dict | None:
         lessons = [x for x in P["artifacts"].get(aid, {}).get("lessons") or [] if x.get("kind") == "lesson"]
-        return {"key": f"lesson:{lessons[i]['id']}", "label": f"Bài {i + 1}: {lessons[i]['title']}"} if i < len(lessons) else None
+        return {"key": f"lesson:{lessons[i]['id']}", "label": f"Bài 1: {lessons[i]['title']}"} if i < len(lessons) else None
 
     base = {"orgId": org_id, "invitedBy": author_id, "message": "", "status": "pending", "decisionNote": "", "decidedAt": None, "due": None}
     db().execute(t.kit_reviews.insert(), [
@@ -171,11 +197,11 @@ def _seed_reviews(org_id: str, author_id: str, ha_id: str, nam_id: str, kits: di
          "decisionNote": "Lệnh sao lưu cần dừng container trước, và thêm cảnh báo về quyền thư mục khi dùng bind mount.", "decidedAt": day(-1), "due": day(2)},
         {**base, "kitId": kits["k-leave"], "reviewerId": ha_id, "status": "approved", "decisionNote": "Nội dung đúng quy định nghỉ phép hiện hành.", "decidedAt": day(-3)},
     ])
-    c1 = one(t.review_comments.insert().values(orgId=org_id, kitId=kits["k-docker"], artifactId=arts["a-qr"], anchor=lesson_of("a-qr", 2), authorId=nam_id,
+    c1 = one(t.review_comments.insert().values(orgId=org_id, kitId=kits["k-docker"], artifactId=arts["a-qr#2"], anchor=lesson_of("a-qr", 2), authorId=nam_id,
                                                body="Ví dụ tar đang chạy khi container còn ghi dữ liệu: bản sao lưu có thể hỏng. Thêm bước docker stop trước khi sao lưu.").returning(t.review_comments.c.id))
     db().execute(t.review_comments.insert(), [
-        {"orgId": org_id, "kitId": kits["k-docker"], "parentId": c1["id"], "artifactId": arts["a-qr"], "anchor": lesson_of("a-qr", 2), "authorId": author_id,
+        {"orgId": org_id, "kitId": kits["k-docker"], "parentId": c1["id"], "artifactId": arts["a-qr#2"], "anchor": lesson_of("a-qr", 2), "authorId": author_id,
          "body": "Em đã thêm bước dừng container, anh xem lại giúp em."},
-        {"orgId": org_id, "kitId": kits["k-docker"], "parentId": None, "artifactId": arts["a-qr"], "anchor": lesson_of("a-qr", 1), "authorId": nam_id,
+        {"orgId": org_id, "kitId": kits["k-docker"], "parentId": None, "artifactId": arts["a-qr#1"], "anchor": lesson_of("a-qr", 1), "authorId": nam_id,
          "body": "Nên nói rõ bind mount phụ thuộc quyền thư mục trên máy chủ (UID/GID)."},
     ])

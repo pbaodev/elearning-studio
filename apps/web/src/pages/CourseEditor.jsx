@@ -419,7 +419,7 @@ function AddLesson({ open, onClose, art, onAdd }) {
     setBusy(true)
     try { const r = await post(`/artifacts/${art.id}/lessons/generate`, { title: title.trim(), instruction }); done(r.lesson); say('AI đã soạn bài mới, rà lại nội dung và nguồn trích') } catch (e) { say(e.message) } finally { setBusy(false) }
   }
-  const ground = art.type === 'master' ? 'tài liệu nguồn của khóa' : 'nội dung đã chốt'
+  const ground = 'tài liệu nguồn của khóa'
   return (
     <Modal open={open} onClose={onClose} w={540} title="Thêm bài học" sub={`Tạo bài trống để tự viết, hoặc để AI soạn từ ${ground}; mỗi khối ghi rõ nguồn, chỗ không có căn cứ được đánh dấu.`}
       footer={<><button className="btn-line h-10" disabled={busy || title.trim().length < 2} onClick={blank}>Tạo bài trống</button><button className="btn-dark h-10" disabled={busy || title.trim().length < 2} onClick={ai}>{busy ? <Spinner size={18} w={2} /> : <><Sparkles size={16} />AI soạn bài</>}</button></>}>

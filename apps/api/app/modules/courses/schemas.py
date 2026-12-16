@@ -51,7 +51,7 @@ class ScenarioOutline(BaseModel):
     goals: list[str]
 
 
-OUTLINE_SCHEMAS: dict[str, type[BaseModel]] = {"master": SectionsOutline, "qr": SectionsOutline, "deck": DeckOutline, "video": VideoOutline, "scenario": ScenarioOutline}
+OUTLINE_SCHEMAS: dict[str, type[BaseModel]] = {"course": SectionsOutline, "qr": SectionsOutline, "deck": DeckOutline, "video": VideoOutline, "scenario": ScenarioOutline}
 
 
 class Card(BaseModel):

@@ -90,7 +90,7 @@ def publish_issues(a: dict) -> dict:
         blocking.append("Tài liệu đang được AI soạn.")
     if not a["title"].strip():
         blocking.append("Tài liệu chưa có tên.")
-    if a["type"] in ("qr", "master"):
+    if a["type"] == "qr":
         lessons = [x for x in c.get("lessons") or [] if x.get("kind") == "lesson"]
         if not lessons:
             blocking.append("Chưa có bài học nào.")
@@ -98,8 +98,7 @@ def publish_issues(a: dict) -> dict:
         gaps = sum(1 for x in spots if x["kind"] == "gap")
         nosrc = len(spots) - gaps
         if gaps:
-            warnings.append(f"Còn {gaps} chỗ thiếu căn cứ. Các khối này không được dùng khi soạn định dạng; nên bổ sung trước khi chốt." if a["type"] == "master"
-                            else f"Còn {gaps} chỗ thiếu căn cứ trong tài liệu nguồn (người học không thấy các khối này).")
+            warnings.append(f"Còn {gaps} chỗ thiếu căn cứ trong tài liệu nguồn. Người học không thấy các khối này và slide, video trong bài không dùng chúng.")
         if nosrc:
             warnings.append(f"{nosrc} khối chưa có nguồn trích dẫn.")
         if a["type"] == "qr":

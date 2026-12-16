@@ -2,18 +2,19 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.adapters.ai import embed
 from app.modules.courses.drafts import KitBrief
+from app.modules.courses.duration import estimate_minutes
 from app.modules.sources.service import Hit, search_by_vector
 from app.shared import tables as t
-from app.shared.db import db, many, one
+from app.shared.db import db, many, one, scalar
 from app.shared.errors import must
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
-IMG_OF = {"master": "notes", "qr": "office", "deck": "desk", "scenario": "person", "video": "video", "guide": "screen", "exam": "desk"}
-_k, _a, _s = t.kits.c, t.artifacts.c, t.sources.c
+IMG_OF = {"qr": "office", "deck": "desk", "scenario": "person", "video": "video", "guide": "screen", "exam": "desk"}
+_k, _a, _s, _l = t.kits.c, t.artifacts.c, t.sources.c, t.lessons.c
 
 
 def opt(d: dict, key: str, default: object) -> object:
@@ -42,10 +43,10 @@ def theme_of(k: dict) -> dict | None:
 
 
 def artifact_meta(a: dict) -> dict:
-    """Bản tóm tắt tài liệu cho danh sách (không gồm nội dung). basedOn: phiên bản nội dung mà định dạng được soạn từ đó"""
-    based_on = ((a["content"] or {}).get("plan") or {}).get("basedOn")
-    return {"id": a["id"], "kitId": a["kitId"], "type": a["type"], "title": a["title"], "summary": a["summary"], "status": a["status"], "img": a["img"],
-            "publishedVersion": a["publishedVersion"], "basedOn": based_on, "updated": fmt(a["updatedAt"]), "updatedAt": a["updatedAt"]}
+    """Bản tóm tắt Learning Item cho danh sách (không gồm nội dung); minutes: thời lượng ước lượng từ nội dung"""
+    return {"id": a["id"], "kitId": a["kitId"], "lessonId": a["lessonId"], "ord": a["ord"], "type": a["type"], "title": a["title"], "summary": a["summary"],
+            "status": a["status"], "img": a["img"], "publishedVersion": a["publishedVersion"], "minutes": estimate_minutes(a["type"], a["content"]),
+            "updated": fmt(a["updatedAt"]), "updatedAt": a["updatedAt"]}
 
 
 def artifact_dto(a: dict) -> dict:
@@ -54,23 +55,35 @@ def artifact_dto(a: dict) -> dict:
 
 
 def kit_artifacts(kit_id: str) -> list[dict]:
-    return many(select(t.artifacts).where(_a.kitId == kit_id).order_by(_a.createdAt))
+    """Mọi item của khóa theo thứ tự học: bài (bài kiểm tra cuối khóa sau cùng), rồi thứ tự trong bài"""
+    j = t.artifacts.outerjoin(t.lessons, _l.id == _a.lessonId)
+    return many(select(t.artifacts).select_from(j).where(_a.kitId == kit_id).order_by(_l.kind == "assessment", _l.ord, _a.ord, _a.createdAt))
+
+
+def kit_lessons(kit_id: str, arts: list[dict] | None = None) -> list[dict]:
+    """Cây Lesson → Item của khóa, kèm thời lượng ước lượng"""
+    arts = kit_artifacts(kit_id) if arts is None else arts
+    rows = many(select(t.lessons).where(_l.kitId == kit_id).order_by(_l.kind == "assessment", _l.ord, _l.createdAt))
+    out = []
+    for x in rows:
+        items = [artifact_meta(a) for a in arts if a["lessonId"] == x["id"]]
+        out.append({"id": x["id"], "kind": x["kind"], "ord": x["ord"], "title": x["title"], "summary": x["summary"], "objectives": x["objectives"],
+                    "minutes": sum(i["minutes"] for i in items), "items": items})
+    return out
 
 
 def kit_dto(k: dict) -> dict:
-    from app.modules.courses.publish import has_unpublished_changes
     d = k["details"] or {}
     arts = kit_artifacts(k["id"])
     srcs = many(select(_s.id, _s.name, _s.version, _s.status, _s.sensitive).where(_s.id.in_(k["sourceIds"]))) if k["sourceIds"] else []
-    master = next((a for a in arts if a["type"] == "master"), None)
+    lessons = kit_lessons(k["id"], arts)
     return {
         "id": k["id"], "title": k["title"], "desc": k["goal"], "goalText": opt(d, "goalText", ""), "audience": opt(d, "audience", ""), "goals": opt(d, "goals", []),
-        "takeaways": opt(d, "takeaways", []), "metrics": opt(d, "metrics", []), "practice": opt(d, "practice", "balanced"), "plan": opt(d, "plan", []), "warnings": opt(d, "warnings", []),
+        "takeaways": opt(d, "takeaways", []), "metrics": opt(d, "metrics", []), "practice": opt(d, "practice", "balanced"),
+        "outline": opt(d, "outline", {"sections": []}), "warnings": opt(d, "warnings", []),
         "skill": k["skillId"], "level": k["level"], "stage": k["stage"], "img": k["img"], "updated": fmt(k["updatedAt"]), "updatedAt": k["updatedAt"],
         "sources": srcs, "sourceIds": k["sourceIds"], "artifacts": [artifact_meta(a) for a in arts], "job": d.get("job"), "theme": d.get("theme"), "bank": is_bank(k),
-        # nội dung: đã chốt phiên bản nào, bản nháp có thay đổi chưa chốt không
-        "master": {"id": master["id"], "status": master["status"], "lockedVersion": master["publishedVersion"],
-                   "changed": master["status"] != "generating" and has_unpublished_changes(master)} if master else None,
+        "lessons": lessons, "minutes": sum(x["minutes"] for x in lessons),
     }
 
 
@@ -137,10 +150,12 @@ def gather(org_id: str, source_ids: list[str], queries: list[str], per_query: in
     return list(seen.values())[:max_hits]
 
 
-def create_artifact(k: dict, plan: dict, status: str = "generating", content: dict | None = None) -> dict:
+def create_artifact(k: dict, plan: dict, status: str = "generating", content: dict | None = None, lesson_id: str | None = None) -> dict:
+    """Item mới nằm cuối bài (lesson_id); trống: đề trong Kho đề tạo thẳng từ tài liệu"""
+    last = scalar(select(func.max(_a.ord)).where(_a.lessonId == lesson_id)) if lesson_id else None
     return one(t.artifacts.insert().values(
-        orgId=k["orgId"], kitId=k["id"], type=plan["type"], title=plan.get("title") or "Tài liệu mới", summary=plan.get("summary") or "", status=status,
-        img=IMG_OF.get(plan["type"], "office"), content={**(content or {}), "plan": plan},
+        orgId=k["orgId"], kitId=k["id"], lessonId=lesson_id, ord=(last or 0) + 1 if lesson_id else 0, type=plan["type"], title=plan.get("title") or "Tài liệu mới",
+        summary=plan.get("summary") or "", status=status, img=IMG_OF.get(plan["type"], "office"), content={**(content or {}), "plan": plan},
     ).returning(t.artifacts))
 
 

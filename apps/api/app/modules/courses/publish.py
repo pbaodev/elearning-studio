@@ -1,7 +1,7 @@
 """Xuất bản một tài liệu: chụp bản hiện tại thành phiên bản mới. Gói xuất (SCORM, đề QTI) chỉ dùng bản đã xuất bản."""
 from sqlalchemy import select
 
-from app.modules.courses.service import set_artifact
+from app.modules.courses.service import kit_artifacts, set_artifact
 from app.modules.courses.validate import publish_issues
 from app.shared import tables as t
 from app.shared.audit import audit
@@ -39,3 +39,23 @@ def has_unpublished_changes(a: dict) -> bool:
         return True
     v = version_of(a["id"], a["publishedVersion"])
     return not v or v["title"] != a["title"] or v["summary"] != a["summary"] or v["content"] != a["content"]
+
+
+def publish_ready(u: AuthUser, k: dict, note: str, ids: list[str] | None = None) -> dict:
+    """Xuất bản mọi item sẵn sàng và có thay đổi; item bị chặn thì báo lý do"""
+    published: list[str] = []
+    unchanged: list[str] = []
+    skipped: list[dict] = []
+    for a in kit_artifacts(k["id"]):
+        if ids is not None and a["id"] not in ids:
+            continue
+        issues = publish_issues(a)
+        if issues["blocking"]:
+            skipped.append({"id": a["id"], "title": a["title"], "reasons": issues["blocking"]})
+        elif not has_unpublished_changes(a):
+            unchanged.append(a["id"])
+        else:
+            publish_artifact(u, a, note)
+            published.append(a["id"])
+    audit(u, "kit.publish_all", k["id"], {"published": len(published), "skipped": len(skipped)})
+    return {"published": published, "unchanged": unchanged, "skipped": skipped}
